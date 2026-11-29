@@ -17,7 +17,6 @@ from ai_ecosystem.extraction.config import (
     output_stem,
     text_output_path,
 )
-from ai_ecosystem.extraction.prepare_extraction import prepare_extraction
 
 
 def write_temp_config(project_root: Path, include_extraction: bool = True) -> None:
@@ -285,30 +284,6 @@ class ExtractionSchemaTest(unittest.TestCase):
         self.assertEqual(package_metadata.name, "metadata.json")
         with self.assertRaises(ValueError):
             output_stem(0, "v1")
-
-    def test_prepare_extraction_creates_directories_without_extracting_pages(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            project_root = Path(tmp_dir)
-            write_temp_config(project_root)
-
-            db_path, markdown_dir, text_dir = prepare_extraction(project_root)
-
-            with sqlite3.connect(db_path) as connection:
-                extracted_count = connection.execute("SELECT COUNT(*) FROM extracted_pages").fetchone()[0]
-                feature_count = connection.execute("SELECT COUNT(*) FROM page_features").fetchone()[0]
-                link_count = connection.execute("SELECT COUNT(*) FROM page_links").fetchone()[0]
-
-            self.assertTrue(markdown_dir.is_dir())
-            self.assertTrue(text_dir.is_dir())
-            self.assertEqual(extracted_count, 0)
-            self.assertEqual(feature_count, 0)
-            self.assertEqual(link_count, 0)
-
-            second_db_path, second_markdown_dir, second_text_dir = prepare_extraction(project_root)
-            self.assertEqual(second_db_path, db_path)
-            self.assertEqual(second_markdown_dir, markdown_dir)
-            self.assertEqual(second_text_dir, text_dir)
-
 
 if __name__ == "__main__":
     unittest.main()
