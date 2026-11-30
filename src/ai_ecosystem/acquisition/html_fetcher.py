@@ -83,7 +83,6 @@ class FetchResult:
     language: str | None
     word_count_estimate: int | None
     redirect_count: int
-    retained_at_discovery: int
     acquisition_run_id: str
 
 
@@ -252,7 +251,6 @@ def select_candidate_pages(
                 dp.priority,
                 dp.url_depth,
                 dp.discovery_method,
-                dp.retained_at_discovery,
                 ROW_NUMBER() OVER (
                     PARTITION BY dp.domain, dp.normalized_url
                     ORDER BY
@@ -408,7 +406,6 @@ def upsert_scraped_page(connection: sqlite3.Connection, result: FetchResult) -> 
                 language = ?,
                 word_count_estimate = ?,
                 redirect_count = ?,
-                retained_at_discovery = ?,
                 acquisition_run_id = ?,
                 updated_at = CURRENT_TIMESTAMP
             WHERE scraped_page_id = ?
@@ -432,7 +429,6 @@ def upsert_scraped_page(connection: sqlite3.Connection, result: FetchResult) -> 
                 result.language,
                 result.word_count_estimate,
                 result.redirect_count,
-                result.retained_at_discovery,
                 result.acquisition_run_id,
                 existing[0],
             ),
@@ -460,11 +456,10 @@ def upsert_scraped_page(connection: sqlite3.Connection, result: FetchResult) -> 
             language,
             word_count_estimate,
             redirect_count,
-            retained_at_discovery,
             acquisition_run_id,
             updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         """,
         (
             result.candidate_page_id,
@@ -485,7 +480,6 @@ def upsert_scraped_page(connection: sqlite3.Connection, result: FetchResult) -> 
             result.language,
             result.word_count_estimate,
             result.redirect_count,
-            result.retained_at_discovery,
             result.acquisition_run_id,
         ),
     )
@@ -532,7 +526,6 @@ def fetch_candidate_page(
             language=None,
             word_count_estimate=None,
             redirect_count=0,
-            retained_at_discovery=1,
             acquisition_run_id=acquisition_run_id,
         )
 
@@ -560,7 +553,6 @@ def fetch_candidate_page(
             language=None,
             word_count_estimate=None,
             redirect_count=redirect_count,
-            retained_at_discovery=1,
             acquisition_run_id=acquisition_run_id,
         )
 
@@ -584,7 +576,6 @@ def fetch_candidate_page(
             language=None,
             word_count_estimate=None,
             redirect_count=redirect_count,
-            retained_at_discovery=1,
             acquisition_run_id=acquisition_run_id,
         )
 
@@ -612,7 +603,6 @@ def fetch_candidate_page(
         language=metadata["language"],
         word_count_estimate=metadata["word_count_estimate"],
         redirect_count=redirect_count,
-        retained_at_discovery=1,
         acquisition_run_id=acquisition_run_id,
     )
 

@@ -195,7 +195,6 @@ class HtmlFetcherTest(unittest.TestCase):
                     language="en",
                     word_count_estimate=1,
                     redirect_count=0,
-                    retained_at_discovery=1,
                     acquisition_run_id="old_run",
                 )
                 upsert_scraped_page(connection, result)
@@ -250,7 +249,6 @@ class HtmlFetcherTest(unittest.TestCase):
                     language="en",
                     word_count_estimate=1,
                     redirect_count=0,
-                    retained_at_discovery=1,
                     acquisition_run_id="old_run",
                 )
                 upsert_scraped_page(connection, old_result)
@@ -275,7 +273,6 @@ class HtmlFetcherTest(unittest.TestCase):
                 language="en",
                 word_count_estimate=2,
                 redirect_count=0,
-                retained_at_discovery=1,
                 acquisition_run_id="new_run",
             )
             candidate = CandidatePage(candidate_page_id, None, "example.com", "https://www.example.com/", "https://example.com", None)
@@ -351,7 +348,6 @@ class HtmlFetcherTest(unittest.TestCase):
                     language="en",
                     word_count_estimate=1,
                     redirect_count=0,
-                    retained_at_discovery=1,
                     acquisition_run_id="retained_run",
                 )
                 discovered_result = FetchResult(
@@ -373,7 +369,6 @@ class HtmlFetcherTest(unittest.TestCase):
                     language="en",
                     word_count_estimate=2,
                     redirect_count=0,
-                    retained_at_discovery=1,
                     acquisition_run_id="discovered_run",
                 )
                 upsert_scraped_page(connection, retained_result)

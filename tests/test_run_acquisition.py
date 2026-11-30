@@ -137,7 +137,6 @@ def successful_result(candidate: CandidatePage, acquisition_run_id: str) -> Fetc
         language="en",
         word_count_estimate=2,
         redirect_count=0,
-        retained_at_discovery=1,
         acquisition_run_id=acquisition_run_id,
     )
 
@@ -168,7 +167,6 @@ def timeout_result(candidate: CandidatePage, acquisition_run_id: str) -> FetchRe
         language=None,
         word_count_estimate=None,
         redirect_count=0,
-        retained_at_discovery=1,
         acquisition_run_id=acquisition_run_id,
     )
 
@@ -278,6 +276,64 @@ class RunAcquisitionTest(unittest.TestCase):
                     resolve_db.assert_not_called()
                     fetch.assert_not_called()
 
+    def test_both_runners_preserve_scrape_retention_values_and_identity(self) -> None:
+        for entry_point in (acquisition_runner, html_fetcher):
+            with self.subTest(entry_point=entry_point.__name__), tempfile.TemporaryDirectory() as tmp_dir:
+                root = Path(tmp_dir)
+                write_temp_config(root)
+                db = init_database(root)
+                domain = "example.com"
+                urls = [f"https://{domain}/{path}" for path in ("discarded", "retained", "unknown")]
+                with sqlite3.connect(db) as connection:
+                    insert_sample(connection, "trial", [domain])
+                    for url in urls:
+                        insert_discovered(connection, domain, url, url)
+
+                def scrapes():
+                    with sqlite3.connect(db) as connection:
+                        return connection.execute(
+                            """SELECT scraped_page_id, discovered_page_id, retained_at_discovery, acquisition_run_id
+                               FROM scraped_pages ORDER BY url"""
+                        ).fetchall()
+
+                with (
+                    patch.object(entry_point, "find_project_root", return_value=root),
+                    patch.object(entry_point, "fetch_candidate_page", side_effect=fetch_successful_html) as fetch,
+                    redirect_stdout(StringIO()),
+                ):
+                    entry_point.run_acquisition(sample_id="trial", fetch_scope="discovered")
+                    self.assertEqual(fetch.call_count, 3)
+                    self.assertEqual([row[2] for row in scrapes()], [None, None, None])
+
+                    with sqlite3.connect(db) as connection:
+                        connection.executemany(
+                            "UPDATE scraped_pages SET retained_at_discovery = ? WHERE url = ?",
+                            [(0, urls[0]), (1, urls[1])],
+                        )
+                    historical = scrapes()
+
+                    fetch.reset_mock()
+                    entry_point.run_acquisition(sample_id="trial", fetch_scope="discovered")
+                    fetch.assert_not_called()
+                    self.assertEqual(scrapes(), historical)
+
+                    missing_path = html_fetcher.html_storage_path(root, domain, urls[0])
+                    missing_path.unlink()
+                    entry_point.run_acquisition(sample_id="trial", fetch_scope="discovered")
+                    fetch.assert_called_once()
+                    self.assertEqual(fetch.call_args.args[0].normalized_url, urls[0])
+                    retried = scrapes()
+                    self.assertEqual([row[:3] for row in retried], [row[:3] for row in historical])
+                    self.assertNotEqual(retried[0][3], historical[0][3])
+
+                    fetch.reset_mock()
+                    entry_point.run_acquisition(sample_id="trial", fetch_scope="discovered", force_refresh=True)
+                    self.assertEqual(fetch.call_count, 3)
+                    refreshed = scrapes()
+                    self.assertEqual([row[:3] for row in refreshed], [row[:3] for row in historical])
+                    self.assertEqual([row[2] for row in refreshed], [0, 1, None])
+                    self.assertTrue(all(old[3] != new[3] for old, new in zip(retried, refreshed, strict=True)))
+
     def test_skip_existing_does_not_refetch_successful_html(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_root = Path(tmp_dir)
@@ -311,7 +367,6 @@ class RunAcquisitionTest(unittest.TestCase):
                     language="en",
                     word_count_estimate=1,
                     redirect_count=0,
-                    retained_at_discovery=1,
                     acquisition_run_id="old_run",
                 )
                 upsert_scraped_page(connection, old_result)
