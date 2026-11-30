@@ -5,6 +5,7 @@ import logging
 import sqlite3
 import tempfile
 import unittest
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -14,12 +15,10 @@ from ai_ecosystem.discovery.homepage_discovery import (
     FetchedHomepage,
     FetchedText,
     allowed_discovery_hosts,
-    delete_discovery_candidate_pages_for_domains,
+    delete_discovered_pages_for_domains,
     extract_internal_candidate_urls,
     discover_sitemap_candidates,
     run_homepage_discovery,
-    upsert_candidate_pages,
-    update_domain_status,
 )
 from ai_ecosystem.acquisition.html_fetcher import (
     existing_successful_scrape,
@@ -30,7 +29,7 @@ from ai_ecosystem.acquisition.run_acquisition import AcquisitionConfig, acquire_
 from ai_ecosystem.discovery.normalization import normalize_url
 from ai_ecosystem.discovery.robots_discovery import extract_sitemap_urls_from_robots
 from ai_ecosystem.discovery.sitemap_discovery import parse_sitemap_xml
-from test_run_acquisition import fetch_successful_html
+from test_run_acquisition import fetch_successful_html, run_quietly
 
 
 FAKE_HTML = """
@@ -239,121 +238,6 @@ class HomepageDiscoveryTest(unittest.TestCase):
         )
         self.assertEqual(stats["alias_candidate_urls_accepted"], 1)
 
-    def test_candidate_page_upsert_and_domain_status_are_rerunnable(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            project_root = Path(tmp_dir)
-            (project_root / "config").mkdir()
-            (project_root / "db").mkdir()
-            (project_root / "config" / "config.yaml").write_text(
-                "\n".join(["database:", "  path: db/test.sqlite"]),
-                encoding="utf-8",
-            )
-            db_path = init_database(project_root)
-            candidates = extract_internal_candidate_urls(
-                FAKE_HTML,
-                "https://example.at/",
-                "example.at",
-            )
-
-            with sqlite3.connect(db_path) as connection:
-                connection.execute("INSERT INTO domains (domain) VALUES ('example.at')")
-                first_count = upsert_candidate_pages(
-                    connection,
-                    "example.at",
-                    "Example GmbH",
-                    "run_1",
-                    "2026-05-26T10:00:00+00:00",
-                    candidates,
-                )
-                second_count = upsert_candidate_pages(
-                    connection,
-                    "example.at",
-                    "Example GmbH",
-                    "run_2",
-                    "2026-05-26T10:05:00+00:00",
-                    candidates,
-                )
-                update_domain_status(
-                    connection,
-                    "example.at",
-                    "success",
-                    "2026-05-26T10:05:00+00:00",
-                    "run_2",
-                    successful_at="2026-05-26T10:05:00+00:00",
-                )
-
-                candidate_rows = connection.execute("SELECT COUNT(*) FROM candidate_pages").fetchone()[0]
-                provenance_rows = connection.execute(
-                    """
-                    SELECT COUNT(*)
-                    FROM candidate_pages
-                    WHERE discovered_from_url = 'https://example.at'
-                      AND discovery_method = 'homepage'
-                      AND discovery_run_id = 'run_2'
-                    """
-                ).fetchone()[0]
-                status = connection.execute(
-                    """
-                    SELECT homepage_status, discovery_run_id
-                    FROM domain_discovery_status
-                    WHERE domain = 'example.at'
-                    """
-                ).fetchone()
-
-            self.assertEqual(first_count, 3)
-            self.assertEqual(second_count, 3)
-            self.assertEqual(candidate_rows, 3)
-            self.assertEqual(provenance_rows, 3)
-            self.assertEqual(status, ("success", "run_2"))
-
-    def test_delete_discovery_candidate_pages_for_domains_scopes_cleanup(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            project_root = Path(tmp_dir)
-            (project_root / "config").mkdir()
-            (project_root / "db").mkdir()
-            (project_root / "config" / "config.yaml").write_text(
-                "\n".join(["database:", "  path: db/test.sqlite"]),
-                encoding="utf-8",
-            )
-            db_path = init_database(project_root)
-            with sqlite3.connect(db_path) as connection:
-                for domain in ("pilot.example", "other.example"):
-                    connection.execute("INSERT INTO domains (domain) VALUES (?)", (domain,))
-                rows = [
-                    ("pilot.example", "https://pilot.example/homepage", "homepage"),
-                    ("pilot.example", "https://pilot.example/sitemap", "sitemap"),
-                    ("other.example", "https://other.example/homepage", "homepage"),
-                ]
-                for domain, url, method in rows:
-                    connection.execute(
-                        """
-                        INSERT INTO candidate_pages (
-                            domain,
-                            url,
-                            normalized_url,
-                            discovery_method
-                        )
-                        VALUES (?, ?, ?, ?)
-                        """,
-                        (domain, url, url, method),
-                    )
-
-                deleted = delete_discovery_candidate_pages_for_domains(connection, ["pilot.example"])
-                remaining = {
-                    row
-                    for row in connection.execute(
-                        "SELECT domain, discovery_method FROM candidate_pages ORDER BY domain, discovery_method"
-                    )
-                }
-
-            self.assertEqual(deleted, 2)
-            self.assertEqual(
-                remaining,
-                {
-                    ("other.example", "homepage"),
-                },
-            )
-
     def test_extract_sitemap_urls_from_robots(self) -> None:
         robots_text = """
         User-agent: *
@@ -459,7 +343,6 @@ class HomepageDiscoveryTest(unittest.TestCase):
                         "  path: db/test.sqlite",
                         "discovery:",
                         "  max_discovered_urls_per_domain: 20",
-                        "  max_retained_candidate_urls_per_domain: 20",
                         "  request_timeout_seconds: 1",
                         "  user_agent: TestBot/0.1",
                     ]
@@ -514,9 +397,9 @@ class HomepageDiscoveryTest(unittest.TestCase):
                     WHERE run_id = 'run_test'
                     """
                 ).fetchone()
-                candidate_run_ids = {
+                discovery_run_ids = {
                     row[0]
-                    for row in connection.execute("SELECT DISTINCT discovery_run_id FROM candidate_pages")
+                    for row in connection.execute("SELECT DISTINCT discovery_run_id FROM discovered_pages")
                 }
                 status_run_ids = {
                     row[0]
@@ -530,8 +413,8 @@ class HomepageDiscoveryTest(unittest.TestCase):
             self.assertEqual(run_row[3], 1)
             self.assertEqual(run_row[4], 1)
             self.assertEqual(run_row[5], 3)
-            self.assertEqual(run_row[6], 3)
-            self.assertEqual(candidate_run_ids, {"run_test"})
+            self.assertIsNone(run_row[6])
+            self.assertEqual(discovery_run_ids, {"run_test"})
             self.assertEqual(status_run_ids, {"run_test"})
             self.assertTrue((project_root / "logs" / "discovery_run_test.log").exists())
             summary_path = project_root / "logs" / "discovery_run_test_summary.json"
@@ -543,8 +426,8 @@ class HomepageDiscoveryTest(unittest.TestCase):
             self.assertEqual(summary["domains_attempted"], 2)
             self.assertEqual(summary["domains_succeeded"], 1)
             self.assertEqual(summary["domains_failed"], 1)
-            self.assertEqual(summary["candidate_urls_discovered"], 3)
-            self.assertEqual(summary["candidate_urls_retained"], 3)
+            self.assertEqual(summary["eligible_url_observations"], 3)
+            self.assertEqual(summary["distinct_eligible_url_keys"], 3)
             self.assertEqual(summary["max_workers"], 1)
             self.assertGreaterEqual(summary["domains_per_second"], 0)
             self.assertEqual(summary["asset_static_urls_filtered"], 0)
@@ -552,83 +435,13 @@ class HomepageDiscoveryTest(unittest.TestCase):
             self.assertEqual(summary["homepage_variants_collapsed"], 0)
             self.assertEqual(summary["query_urls_normalized"], 1)
             self.assertEqual(summary["hard_negative_urls_filtered"], 0)
-            self.assertEqual(summary["soft_negative_urls_retained"], 0)
+            self.assertEqual(summary["soft_negative_url_keys"], 0)
             self.assertEqual(summary["homepage_success_rate"], 50.0)
             self.assertEqual(summary["sample_input_csv"], str(sample_csv.resolve()))
             self.assertEqual(summary["config"]["timeout"], 1)
-            self.assertEqual(summary["config"]["max_retained_urls"], 20)
             self.assertEqual(summary["config"]["max_workers"], 1)
             self.assertEqual(summary["config"]["user_agent"], "TestBot/0.1")
             self.assertEqual(summary["top_failure_categories"], [{"category": "unknown", "count": 1}])
-
-    def test_run_homepage_discovery_populates_discovered_pages_before_retention_cap(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            project_root = Path(tmp_dir)
-            (project_root / "config").mkdir()
-            (project_root / "db").mkdir()
-            (project_root / "logs").mkdir()
-            (project_root / "data" / "interim").mkdir(parents=True)
-            (project_root / "config" / "config.yaml").write_text(
-                "\n".join(
-                    [
-                        "database:",
-                        "  path: db/test.sqlite",
-                        "discovery:",
-                        "  max_discovered_urls_per_domain: 20",
-                        "  max_retained_candidate_urls_per_domain: 1",
-                        "  request_timeout_seconds: 1",
-                        "  user_agent: TestBot/0.1",
-                    ]
-                ),
-                encoding="utf-8",
-            )
-            sample_csv = project_root / "data" / "interim" / "sample.csv"
-            sample_csv.write_text("\n".join(["domain", "example.at"]), encoding="utf-8")
-            db_path = init_database(project_root)
-            with sqlite3.connect(db_path) as connection:
-                connection.execute("INSERT INTO domains (domain) VALUES ('example.at')")
-
-            def fake_fetch_homepage(domain, timeout_seconds, user_agent, logger, retries=1):
-                return FetchedHomepage(
-                    requested_url="https://example.at",
-                    final_url="https://example.at/",
-                    status_code=200,
-                    html=FAKE_HTML,
-                    page_title="Example GmbH",
-                )
-
-            with (
-                patch("ai_ecosystem.discovery.homepage_discovery.find_project_root", return_value=project_root),
-                patch("ai_ecosystem.discovery.homepage_discovery.generate_discovery_run_id", return_value="discovered_run"),
-                patch("ai_ecosystem.discovery.homepage_discovery.fetch_homepage", side_effect=fake_fetch_homepage),
-                patch(
-                    "ai_ecosystem.discovery.homepage_discovery.discover_robots_txt_for_hosts",
-                    return_value=("https://example.at/robots.txt", [], None, 1, 0),
-                ),
-                patch("ai_ecosystem.discovery.homepage_discovery.discover_sitemap_candidates", return_value=[]),
-            ):
-                run_homepage_discovery(input_csv=sample_csv)
-
-            with sqlite3.connect(db_path) as connection:
-                candidate_count = connection.execute("SELECT COUNT(*) FROM candidate_pages").fetchone()[0]
-                discovered_rows = connection.execute(
-                    """
-                    SELECT normalized_url, page_type_guess, priority, retained_at_discovery, discard_reason
-                    FROM discovered_pages
-                    ORDER BY retained_at_discovery DESC, normalized_url
-                    """
-                ).fetchall()
-
-            self.assertEqual(candidate_count, 1)
-            self.assertEqual(len(discovered_rows), 3)
-            self.assertEqual(discovered_rows[0][3], 1)
-            self.assertIsNone(discovered_rows[0][4])
-            self.assertEqual(discovered_rows[1][3], 0)
-            self.assertEqual(discovered_rows[1][4], "retention_cap")
-            self.assertEqual(discovered_rows[2][3], 0)
-            self.assertEqual(discovered_rows[2][4], "retention_cap")
-            self.assertIn(("https://example.at/about", "about", 4, 1, None), discovered_rows)
-
 
 class DiscoveryRefreshTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -676,8 +489,13 @@ class DiscoveryRefreshTest(unittest.TestCase):
                     (sample_id, company_id),
                 )
 
-    def run_discovery(self, sample_id: str, run_id: str, paths: list[str]) -> None:
+    def run_discovery(
+        self, sample_id: str, run_id: str, paths: list[str], sitemap_paths: list[str] | None = None
+    ) -> None:
+        base = "https://shared.example"
+        sitemap_url = f"{base}/sitemap.xml"
         html = "<html><body>" + "".join(f'<a href="/{path}">{path}</a>' for path in paths) + "</body></html>"
+        xml = "<urlset>" + "".join(f"<url><loc>{base}/{p}</loc></url>" for p in sitemap_paths or []) + "</urlset>"
         homepage = FetchedHomepage(
             requested_url="https://shared.example",
             final_url="https://shared.example/",
@@ -691,9 +509,16 @@ class DiscoveryRefreshTest(unittest.TestCase):
             patch("ai_ecosystem.discovery.homepage_discovery.fetch_homepage", return_value=homepage),
             patch(
                 "ai_ecosystem.discovery.homepage_discovery.discover_robots_txt_for_hosts",
-                return_value=(None, [], None, 0, 0),
+                return_value=(None, [sitemap_url] if sitemap_paths else [], None, 0, 0),
             ),
-            patch("ai_ecosystem.discovery.homepage_discovery.discover_sitemap_candidates", return_value=[]),
+            patch(
+                "ai_ecosystem.discovery.homepage_discovery.seed_sitemap_urls",
+                side_effect=lambda _domain, urls, _hosts: urls,
+            ),
+            patch(
+                "ai_ecosystem.discovery.homepage_discovery.fetch_text_url",
+                return_value=FetchedText(sitemap_url, sitemap_url, 200, xml),
+            ),
         ):
             run_homepage_discovery(sample_id=sample_id)
 
@@ -706,8 +531,14 @@ class DiscoveryRefreshTest(unittest.TestCase):
                 "SELECT discovered_page_id FROM discovered_pages WHERE normalized_url = ?", (url,)
             ).fetchone()[0]
             candidate_id = connection.execute(
-                "SELECT id FROM candidate_pages WHERE normalized_url = ?", (url,)
-            ).fetchone()[0]
+                """INSERT INTO candidate_pages (domain, url, normalized_url, discovery_method, discovery_run_id)
+                   VALUES ('shared.example', ?, ?, 'homepage', 'discovery_1')""",
+                (url, url),
+            ).lastrowid
+            connection.execute(
+                "UPDATE discovered_pages SET retained_at_discovery = 1 WHERE discovered_page_id = ?",
+                (discovered_id,),
+            )
             cursor = connection.execute(
                 """INSERT INTO scraped_pages
                    (candidate_page_id, discovered_page_id, url, domain, scrape_status, html_path,
@@ -723,6 +554,38 @@ class DiscoveryRefreshTest(unittest.TestCase):
                 (scraped_id,),
             )
         return discovered_id, candidate_id, scraped_id
+
+    def test_discovery_keeps_both_sources_and_acquires_each_url_once(self) -> None:
+        homepage = ["about", *(f"products/{i:02}" for i in range(23))]
+        sitemap = ["about", *(f"news/{i:02}" for i in range(23))]
+        self.run_discovery("sample_1", "inventory", homepage, sitemap)
+        with sqlite3.connect(self.db_path) as connection:
+            source_rows = connection.execute(
+                """SELECT discovery_method, source_domain, discovered_from_url, page_type_guess, priority, url_depth
+                   FROM discovered_pages WHERE normalized_url = 'https://shared.example/about'
+                   ORDER BY discovery_method"""
+            ).fetchall()
+            self.assertEqual(source_rows, [
+                ("homepage", "shared.example", "https://shared.example", "about", 4, 1),
+                ("sitemap", "shared.example", "https://shared.example/sitemap.xml", "about", 4, 1),
+            ])
+            self.assertEqual(connection.execute(
+                """SELECT COUNT(*), COUNT(retained_at_discovery), COUNT(discard_reason)
+                   FROM discovered_pages"""
+            ).fetchone(), (48, 0, 0))
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM candidate_pages").fetchone()[0], 0)
+
+        summary_path = self.root / "logs" / "discovery_inventory_summary.json"
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(summary["eligible_url_observations"], 48)
+        self.assertEqual(summary["distinct_eligible_url_keys"], 47)
+        with patch(
+            "ai_ecosystem.acquisition.run_acquisition.fetch_candidate_page", side_effect=fetch_successful_html
+        ) as fetch:
+            acquisition = run_quietly("sample_1", "discovered", project_root=self.root, max_workers=1)
+        fetched = Counter(call.args[0].normalized_url for call in fetch.call_args_list)
+        self.assertEqual(fetched, {f"https://shared.example/{path}": 1 for path in set(homepage + sitemap)})
+        self.assertEqual(acquisition["pages_fetched"], 47)
 
     def test_discovery_leaves_historical_audit_rows_alone(self) -> None:
         self.run_discovery("sample_1", "fresh_run", ["about"])
@@ -742,8 +605,8 @@ class DiscoveryRefreshTest(unittest.TestCase):
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         self.assertNotIn("retention_audit_enabled", summary)
         self.assertNotIn("retention_audit_enabled", summary["config"])
-        self.assertEqual(summary["candidate_urls_discovered"], 1)
-        self.assertEqual(summary["candidate_urls_retained"], 1)
+        self.assertEqual(summary["eligible_url_observations"], 1)
+        self.assertEqual(summary["distinct_eligible_url_keys"], 1)
 
     def test_discovery_does_not_create_a_missing_audit_table(self) -> None:
         with sqlite3.connect(self.db_path) as connection:
@@ -755,11 +618,21 @@ class DiscoveryRefreshTest(unittest.TestCase):
                 "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'url_retention_audit'"
             ).fetchone()
             self.assertIsNone(audit_table)
-            self.assertEqual(connection.execute("SELECT COUNT(*) FROM candidate_pages").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM discovered_pages").fetchone()[0], 1)
 
     def test_shared_site_refresh_reuses_acquired_pages_and_adds_new_urls(self) -> None:
         self.run_discovery("sample_1", "discovery_1", ["saved", "old-only", "stale"])
         saved_ids = {path: self.save_acquired_page(path) for path in ("saved", "old-only")}
+        with sqlite3.connect(self.db_path) as connection:
+            connection.execute(
+                """INSERT INTO candidate_pages (domain, url, normalized_url, discovery_method, discovery_run_id)
+                   VALUES ('shared.example', 'https://shared.example/stale',
+                           'https://shared.example/stale', 'homepage', 'discovery_1')"""
+            )
+            historical_candidates = connection.execute("SELECT * FROM candidate_pages ORDER BY id").fetchall()
+            protected = connection.execute(
+                "SELECT * FROM discovered_pages WHERE retained_at_discovery = 1 ORDER BY discovered_page_id"
+            ).fetchall()
         self.run_discovery("sample_2", "discovery_2", ["saved", "new"])
 
         with sqlite3.connect(self.db_path) as connection:
@@ -781,6 +654,17 @@ class DiscoveryRefreshTest(unittest.TestCase):
             self.assertEqual(by_path["saved"].discovery_run_id, "discovery_1")
             self.assertEqual(by_path["old-only"].discovery_run_id, "discovery_1")
             self.assertEqual(by_path["new"].discovery_run_id, "discovery_2")
+            self.assertIsNone(by_path["new"].candidate_page_id)
+            self.assertEqual(
+                [tuple(row) for row in connection.execute("SELECT * FROM candidate_pages ORDER BY id")],
+                historical_candidates,
+            )
+            self.assertEqual(
+                [tuple(row) for row in connection.execute(
+                    "SELECT * FROM discovered_pages WHERE retained_at_discovery = 1 ORDER BY discovered_page_id"
+                )],
+                protected,
+            )
             for path, (discovered_id, candidate_id, scraped_id) in saved_ids.items():
                 self.assertEqual(
                     connection.execute(
@@ -813,12 +697,14 @@ class DiscoveryRefreshTest(unittest.TestCase):
                 connection.execute("SELECT COUNT(*) FROM sample_companies").fetchone()[0], 2
             )
 
-        config = AcquisitionConfig(1, 0, 1, True, False, "TestBot/0.1", 1)
-        with patch("ai_ecosystem.acquisition.run_acquisition.fetch_candidate_page") as fetch:
-            for path in ("saved", "old-only"):
-                result = acquire_candidate(self.db_path, self.root, by_path[path], "acquisition_2", config)
-                self.assertTrue(result.skipped_existing)
-            fetch.assert_not_called()
+        with patch(
+            "ai_ecosystem.acquisition.run_acquisition.fetch_candidate_page", side_effect=fetch_successful_html
+        ) as fetch:
+            refreshed = run_quietly("sample_2", "discovered", project_root=self.root, max_workers=1)
+            fetch.assert_called_once()
+            self.assertEqual(fetch.call_args.args[0], by_path["new"])
+        self.assertEqual(refreshed["pages_skipped"], 2)
+        self.assertEqual(refreshed["pages_fetched"], 1)
 
         self.run_discovery("sample_2", "discovery_3", ["saved", "new"])
         with sqlite3.connect(self.db_path) as connection:
@@ -833,6 +719,35 @@ class DiscoveryRefreshTest(unittest.TestCase):
                     "SELECT COUNT(*) FROM scraped_pages WHERE acquisition_run_id = 'acquisition_1'"
                 ).fetchone()[0], 2
             )
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_refresh_preserves_discovery_referenced_only_by_validation(self) -> None:
+        self.run_discovery("sample_1", "discovery_1", ["about"])
+        url = "https://shared.example/about"
+        with sqlite3.connect(self.db_path) as connection:
+            discovery_id = connection.execute("SELECT discovered_page_id FROM discovered_pages").fetchone()[0]
+            connection.execute(
+                """UPDATE discovered_pages SET retained_at_discovery = 0, discard_reason = 'retention_cap'
+                   WHERE discovered_page_id = ?""",
+                (discovery_id,),
+            )
+            scrape_id = connection.execute(
+                "INSERT INTO scraped_pages (url, domain) VALUES (?, 'shared.example')",
+                (url,),
+            ).lastrowid
+            connection.execute(
+                """INSERT INTO retention_validation_inputs
+                       (sample_id, scraped_page_id, discovered_page_id, domain, url, retained_at_discovery)
+                   VALUES ('historical_validation', ?, ?, 'shared.example', ?, 0)""",
+                (scrape_id, discovery_id, url),
+            )
+            historical = connection.execute("SELECT * FROM discovered_pages").fetchone()
+
+        self.run_discovery("sample_2", "discovery_2", ["about", "new"])
+        with sqlite3.connect(self.db_path) as connection:
+            self.assertEqual(connection.execute(
+                "SELECT * FROM discovered_pages WHERE normalized_url = ?", (url,)
+            ).fetchall(), [historical])
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def seed_candidate_only_scrape(self) -> tuple[int, int]:
@@ -864,7 +779,7 @@ class DiscoveryRefreshTest(unittest.TestCase):
             )
             self.assertEqual(
                 connection.execute("SELECT normalized_url FROM candidate_pages ORDER BY normalized_url").fetchall(),
-                [("https://shared.example/legacy",), ("https://shared.example/new",)],
+                [("https://shared.example/legacy",)],
             )
             self.assertEqual(
                 connection.execute("SELECT scraped_page_id, candidate_page_id, discovered_page_id FROM scraped_pages").fetchall(),
@@ -912,19 +827,20 @@ class DiscoveryRefreshTest(unittest.TestCase):
 
     def test_refresh_failure_rolls_back_cleanup(self) -> None:
         self.run_discovery("sample_1", "discovery_1", ["unacquired"])
+
+        def fail_after_delete(connection, domains):
+            delete_discovered_pages_for_domains(connection, domains)
+            raise sqlite3.IntegrityError("injected cleanup failure")
+
         with patch(
-            "ai_ecosystem.discovery.homepage_discovery.delete_discovery_candidate_pages_for_domains",
-            side_effect=sqlite3.IntegrityError("injected cleanup failure"),
+            "ai_ecosystem.discovery.homepage_discovery.delete_discovered_pages_for_domains",
+            side_effect=fail_after_delete,
         ):
             with self.assertRaisesRegex(sqlite3.IntegrityError, "injected cleanup failure"):
                 self.run_discovery("sample_2", "discovery_2", ["new"])
         with sqlite3.connect(self.db_path) as connection:
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM discovered_pages WHERE discovery_run_id = 'discovery_1'")
-                .fetchone()[0], 1
-            )
-            self.assertEqual(
-                connection.execute("SELECT COUNT(*) FROM candidate_pages WHERE discovery_run_id = 'discovery_1'")
                 .fetchone()[0], 1
             )
             self.assertEqual(

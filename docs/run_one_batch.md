@@ -260,17 +260,23 @@ summary write also prints `Summary JSON:` pointing to
 and is logged; the terminal summary still appears. Review failures before moving
 on: a completed invocation is not proof that every company has discoverable URLs.
 
-The summary includes discovery, shortlist, and filter counts. Remove
-`--enable-retention-audit` from older commands and `discovery.retention_audit_enabled`
-from local configs. Historical URL audit rows and saved reports remain available
-for review.
+The summary reports eligible homepage and sitemap observations and distinct
+`(domain, normalized URL)` keys separately. A URL found through both sources
+counts as two observations and one key. These counts describe what the run
+found, including URLs whose existing discovery records are protected. Filter
+counts still describe URL eligibility, and the homepage and sitemap input limits
+still apply. Remove `--enable-retention-audit` from older commands and
+`discovery.retention_audit_enabled` and
+`discovery.max_retained_candidate_urls_per_domain` from older configs. Historical
+URL audits and shortlist reports remain available for review.
 
 **Retry/overwrite:** rerun the same command to refresh all batch domains; there
 is no checkpoint-resume or success-skipping switch. Homepage fetching tries HTTPS
-then HTTP with its built-in retry loop. Refresh deletes only eligible unreferenced
-discovery/candidate rows and preserves acquired/validation-referenced rows and
-their provenance. It can change the unprotected URL inventory. Shared websites
-can affect another batch's inventory too. Acquisition selects inventory across
+then HTTP with its built-in retry loop. Refresh replaces unreferenced homepage,
+sitemap, and legacy robots.txt observations for the batch domains. It preserves
+acquired and validation-referenced records and their provenance, as well as
+historical candidate rows. Shared websites can affect another batch's inventory
+too. Acquisition selects inventory across
 runs, not just the discovery run most recently printed.
 
 ## 5. HTML acquisition
@@ -286,8 +292,7 @@ attempted, fetched, failed, skipped and deferred counts, and `Log path:`. HTML i
 stored at `data/raw/html/<domain>/<url_hash>.html.gz`; `scraped_pages` and
 `acquisition_runs` are updated. Read failed/deferred details in
 `logs/acquisition_<run_id>.log`. Fetched counts can include non-HTML responses;
-only successful HTML is eligible for extraction. Discovered mode includes
-eligible URLs beyond the retained-candidate limit of 20. Both acquisition
+only successful HTML is eligible for extraction. Both acquisition
 commands reject `--fetch-scope retained` and older configs with
 `acquisition.fetch_scope: retained` before fetching. Remove the obsolete config
 setting if you intend to run discovery-based acquisition with the command above.

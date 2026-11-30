@@ -10,7 +10,7 @@ HTML, extracted evidence and research artifacts live in local files.
 **Register a batch of companies → Discover URLs for their websites → Fetch HTML → Extract text and headings → Score each company → Send selected companies to the LLM for profiling.**
 
 - Companies that share a website can use the same evidence, and each company gets its own scoring outcome.
-- The standard acquisition run fetches eligible discovered URLs after removing duplicates, regardless of the older “retained” flag.
+- The standard acquisition run fetches eligible discovered URLs after removing duplicates and reuses saved HTML when available.
 - Companies scoring at or above the cutoff qualify for LLM profiling. Companies without enough evidence remain unscored.
 
 See the [batch runbook](docs/run_one_batch.md) for commands.
@@ -127,8 +127,9 @@ python -m ai_ecosystem.calibration.score_company_sample --sample-id your_sample_
 
 Acquisition uses `discovered_pages` as its URL inventory and imports essential
 fetch/storage helpers from `acquisition/html_fetcher.py`. Both acquisition commands
-accept only `--fetch-scope discovered`, which includes eligible URLs beyond the
-retained-candidate limit. Existing successes are skipped by default.
+accept only `--fetch-scope discovered`. Discovery records eligible homepage and
+sitemap observations. Acquisition selects one record per domain and normalized
+URL and reuses successful scrapes with saved HTML by default.
 Extraction writes canonical `page.md`, `page.txt` and
 `metadata.json` packages under `data/extracted/pages/` plus database features/links.
 Its `--sample-id` selects a generic domain sample; `--sample` instead selects a
