@@ -260,6 +260,11 @@ summary write also prints `Summary JSON:` pointing to
 and is logged; the terminal summary still appears. Review failures before moving
 on: a completed invocation is not proof that every company has discoverable URLs.
 
+The summary includes discovery, shortlist, and filter counts. Remove
+`--enable-retention-audit` from older commands and `discovery.retention_audit_enabled`
+from local configs. Historical URL audit rows and saved reports remain available
+for review.
+
 **Retry/overwrite:** rerun the same command to refresh all batch domains; there
 is no checkpoint-resume or success-skipping switch. Homepage fetching tries HTTPS
 then HTTP with its built-in retry loop. Refresh deletes only eligible unreferenced

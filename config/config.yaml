@@ -72,7 +72,6 @@ discovery:
 
   max_discovered_urls_per_domain: 200
   max_retained_candidate_urls_per_domain: 20
-  retention_audit_enabled: false
 
   request_timeout_seconds: 15
   user_agent: "AIAustriaResearchBot/0.1"

@@ -561,91 +561,6 @@ class HomepageDiscoveryTest(unittest.TestCase):
             self.assertEqual(summary["config"]["user_agent"], "TestBot/0.1")
             self.assertEqual(summary["top_failure_categories"], [{"category": "unknown", "count": 1}])
 
-    def test_run_homepage_discovery_retention_audit_is_optional(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            project_root = Path(tmp_dir)
-            (project_root / "config").mkdir()
-            (project_root / "db").mkdir()
-            (project_root / "logs").mkdir()
-            (project_root / "data" / "interim").mkdir(parents=True)
-            (project_root / "config" / "config.yaml").write_text(
-                "\n".join(
-                    [
-                        "database:",
-                        "  path: db/test.sqlite",
-                        "discovery:",
-                        "  max_discovered_urls_per_domain: 20",
-                        "  max_retained_candidate_urls_per_domain: 20",
-                        "  retention_audit_enabled: false",
-                        "  request_timeout_seconds: 1",
-                        "  user_agent: TestBot/0.1",
-                    ]
-                ),
-                encoding="utf-8",
-            )
-            sample_csv = project_root / "data" / "interim" / "sample.csv"
-            sample_csv.write_text("\n".join(["domain", "success.example"]), encoding="utf-8")
-            db_path = init_database(project_root)
-            with sqlite3.connect(db_path) as connection:
-                connection.execute("INSERT INTO domains (domain) VALUES ('success.example')")
-
-            def fake_fetch_homepage(domain, timeout_seconds, user_agent, logger, retries=1):
-                return FetchedHomepage(
-                    requested_url="https://success.example",
-                    final_url="https://success.example/",
-                    status_code=200,
-                    html=FAKE_HTML.replace("example.at", "success.example"),
-                    page_title="Success Example",
-                )
-
-            with (
-                patch("ai_ecosystem.discovery.homepage_discovery.find_project_root", return_value=project_root),
-                patch(
-                    "ai_ecosystem.discovery.homepage_discovery.generate_discovery_run_id",
-                    side_effect=["no_audit_run", "audit_run"],
-                ),
-                patch("ai_ecosystem.discovery.homepage_discovery.fetch_homepage", side_effect=fake_fetch_homepage),
-                patch(
-                    "ai_ecosystem.discovery.homepage_discovery.discover_robots_txt_for_hosts",
-                    return_value=("https://success.example/robots.txt", [], None, 1, 0),
-                ),
-                patch("ai_ecosystem.discovery.homepage_discovery.discover_sitemap_candidates", return_value=[]),
-            ):
-                run_homepage_discovery(input_csv=sample_csv)
-                with sqlite3.connect(db_path) as connection:
-                    audit_count = connection.execute("SELECT COUNT(*) FROM url_retention_audit").fetchone()[0]
-                self.assertEqual(audit_count, 0)
-
-                run_homepage_discovery(input_csv=sample_csv, enable_retention_audit=True)
-
-            with sqlite3.connect(db_path) as connection:
-                decision_counts = dict(
-                    connection.execute(
-                        """
-                        SELECT decision, COUNT(*)
-                        FROM url_retention_audit
-                        GROUP BY decision
-                        """
-                    ).fetchall()
-                )
-                discard_reasons = dict(
-                    connection.execute(
-                        """
-                        SELECT discard_reason, COUNT(*)
-                        FROM url_retention_audit
-                        WHERE decision = 'discarded'
-                        GROUP BY discard_reason
-                        """
-                    ).fetchall()
-                )
-                candidate_count = connection.execute("SELECT COUNT(*) FROM candidate_pages").fetchone()[0]
-
-            self.assertEqual(candidate_count, 3)
-            self.assertEqual(decision_counts["retained"], 3)
-            self.assertGreaterEqual(decision_counts["discarded"], 1)
-            self.assertEqual(discard_reasons["duplicate"], 1)
-            self.assertEqual(discard_reasons["external_domain"], 1)
-
     def test_run_homepage_discovery_populates_discovered_pages_before_retention_cap(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_root = Path(tmp_dir)
@@ -661,7 +576,6 @@ class HomepageDiscoveryTest(unittest.TestCase):
                         "discovery:",
                         "  max_discovered_urls_per_domain: 20",
                         "  max_retained_candidate_urls_per_domain: 1",
-                        "  retention_audit_enabled: false",
                         "  request_timeout_seconds: 1",
                         "  user_agent: TestBot/0.1",
                     ]
@@ -809,6 +723,39 @@ class DiscoveryRefreshTest(unittest.TestCase):
                 (scraped_id,),
             )
         return discovered_id, candidate_id, scraped_id
+
+    def test_discovery_leaves_historical_audit_rows_alone(self) -> None:
+        self.run_discovery("sample_1", "fresh_run", ["about"])
+        with sqlite3.connect(self.db_path) as connection:
+            self.assertEqual(connection.execute("SELECT * FROM url_retention_audit").fetchall(), [])
+            connection.execute(
+                """INSERT INTO url_retention_audit (run_id, domain, decision, discard_reason)
+                   VALUES ('historical_run', 'shared.example', 'discarded', 'retention_cap')"""
+            )
+            historical = connection.execute("SELECT * FROM url_retention_audit").fetchall()
+
+        self.run_discovery("sample_1", "refresh_run", ["about"])
+        with sqlite3.connect(self.db_path) as connection:
+            self.assertEqual(connection.execute("SELECT * FROM url_retention_audit").fetchall(), historical)
+
+        summary_path = self.root / "logs" / "discovery_refresh_run_summary.json"
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertNotIn("retention_audit_enabled", summary)
+        self.assertNotIn("retention_audit_enabled", summary["config"])
+        self.assertEqual(summary["candidate_urls_discovered"], 1)
+        self.assertEqual(summary["candidate_urls_retained"], 1)
+
+    def test_discovery_does_not_create_a_missing_audit_table(self) -> None:
+        with sqlite3.connect(self.db_path) as connection:
+            connection.execute("DROP TABLE url_retention_audit")
+
+        self.run_discovery("sample_1", "new_run", ["about"])
+        with sqlite3.connect(self.db_path) as connection:
+            audit_table = connection.execute(
+                "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'url_retention_audit'"
+            ).fetchone()
+            self.assertIsNone(audit_table)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM candidate_pages").fetchone()[0], 1)
 
     def test_shared_site_refresh_reuses_acquired_pages_and_adds_new_urls(self) -> None:
         self.run_discovery("sample_1", "discovery_1", ["saved", "old-only", "stale"])
