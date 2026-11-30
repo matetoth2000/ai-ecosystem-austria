@@ -171,9 +171,14 @@ class RunExtractionTest(unittest.TestCase):
                        JOIN page_features AS p ON p.extracted_page_id = e.extracted_page_id
                        WHERE e.extraction_status = 'success'"""
                 ))
+                candidate_only_observations = connection.execute(
+                    "SELECT COUNT(*) FROM discovered_pages WHERE normalized_url = ?",
+                    ("https://example.at/candidate-only",),
+                ).fetchone()[0]
             self.assertEqual(summary["successful"], 4)
             self.assertEqual(summary["failed"], 0)
             self.assertEqual(features, label_by_url)
+            self.assertEqual(candidate_only_observations, 0)
 
     def test_malformed_link_url_is_skipped_while_valid_links_are_retained(self) -> None:
         candidate = ExtractionCandidate(

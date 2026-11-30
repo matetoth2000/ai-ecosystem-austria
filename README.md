@@ -108,6 +108,8 @@ python -m ai_ecosystem.ingestion.categorize_domains
 The configured input filename is a placeholder unless overridden with `--input`.
 Preserve an existing research database: initialization/import is not a substitute
 for its saved samples, page IDs, calibration results and provenance.
+For an older database with candidate URLs missing from the discovery inventory,
+see the [explicit legacy migration](docs/run_one_batch.md#legacy-discovery-inventory-migration).
 
 The following examples use an **existing registered** `your_sample_id`; replace
 it and choose a new output filename. `discovery.import_sample` registers domain

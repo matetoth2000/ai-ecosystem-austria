@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ai_ecosystem.db.init_db import init_database, load_config
+from ai_ecosystem.db.init_db import backfill_legacy_discovery, init_database, load_config
 
 
 def write_temp_config(project_root: Path) -> None:
@@ -160,7 +160,7 @@ class AcquisitionSchemaTest(unittest.TestCase):
             self.assertIn("acquisition_run_id", acquisition_run_columns)
             self.assertIn("success_rate", acquisition_run_columns)
 
-    def test_init_database_backfills_discovered_pages_from_candidate_pages(self) -> None:
+    def test_legacy_discovery_backfill_is_explicit_and_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_root = Path(tmp_dir)
             write_temp_config(project_root)
@@ -197,10 +197,28 @@ class AcquisitionSchemaTest(unittest.TestCase):
                     )
                     """
                 )
-                connection.execute("DELETE FROM discovered_pages")
-                connection.commit()
+                connection.execute(
+                    """INSERT INTO candidate_pages (domain, url, normalized_url)
+                       VALUES ('example.at', 'https://example.at/no-method', 'https://example.at/no-method')"""
+                )
+                connection.execute(
+                    """INSERT INTO candidate_pages (domain, url)
+                       VALUES ('example.at', 'https://example.at/no-normalized-url')"""
+                )
+                connection.execute(
+                    """INSERT INTO discovered_pages
+                       (domain, url, normalized_url, discovery_run_id, discovery_method, page_type_guess)
+                       VALUES ('example.at', 'https://example.at/about', 'https://example.at/about',
+                               'other_run', 'homepage', 'unknown')"""
+                )
 
             init_database(project_root)
+            with sqlite3.connect(db_path) as connection:
+                existing_discovery = connection.execute("SELECT * FROM discovered_pages").fetchone()
+                self.assertEqual(connection.execute("SELECT COUNT(*) FROM discovered_pages").fetchone()[0], 1)
+                original_candidates = connection.execute("SELECT * FROM candidate_pages ORDER BY id").fetchall()
+
+            self.assertEqual(backfill_legacy_discovery(db_path), 2)
 
             with sqlite3.connect(db_path) as connection:
                 row = connection.execute(
@@ -215,6 +233,7 @@ class AcquisitionSchemaTest(unittest.TestCase):
                         discard_reason,
                         discovery_run_id
                     FROM discovered_pages
+                    WHERE discovery_run_id = 'run_backfill'
                     """
                 ).fetchone()
 
@@ -231,6 +250,25 @@ class AcquisitionSchemaTest(unittest.TestCase):
                     "run_backfill",
                 ),
             )
+            with sqlite3.connect(db_path) as connection:
+                after_first = connection.execute("SELECT * FROM discovered_pages ORDER BY discovered_page_id").fetchall()
+                no_method = connection.execute(
+                    """SELECT discovery_run_id, discovery_method FROM discovered_pages
+                       WHERE normalized_url = 'https://example.at/no-method'"""
+                ).fetchall()
+                self.assertEqual(no_method, [("historical_backfill", None)])
+                self.assertEqual(after_first[0], existing_discovery)
+
+            self.assertEqual(backfill_legacy_discovery(db_path), 0)
+            with sqlite3.connect(db_path) as connection:
+                self.assertEqual(
+                    connection.execute("SELECT * FROM discovered_pages ORDER BY discovered_page_id").fetchall(),
+                    after_first,
+                )
+                self.assertEqual(
+                    connection.execute("SELECT * FROM candidate_pages ORDER BY id").fetchall(),
+                    original_candidates,
+                )
 
     def test_project_config_contains_acquisition_defaults(self) -> None:
         project_root = Path(__file__).resolve().parents[1]

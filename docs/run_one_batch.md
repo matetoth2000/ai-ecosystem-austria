@@ -64,6 +64,28 @@ preserve saved numerical-library versions, but do not establish Linux or other
 Python-build compatibility; keep original versions and paths when reproducing
 results. See the [preservation map](../README.md#repository-map-and-preservation-boundaries).
 
+### Legacy discovery inventory migration
+
+Use this migration when restoring an older database with normalized URLs in
+`candidate_pages` and missing corresponding rows in `discovered_pages`. Run it
+before rediscovery or acquisition if those older URLs should enter the inventory.
+Pass the path of the existing SQLite database you intend to migrate. For example,
+use an offline copy to verify the imported inventory first.
+
+```bash
+python -m ai_ecosystem.db.init_db --backfill-legacy-discovery /path/to/legacy-copy.sqlite
+```
+
+The command reports how many discovery observations it inserted. A repeat on
+the same data reports zero. Existing observations, candidate rows and scrape
+links are preserved. Normal database initialization, discovery, and extraction
+create or update their schemas without this data migration.
+
+An older candidate with no recorded discovery run ID is imported under
+`historical_backfill`. For a scrape linked only to such a candidate, ordinary
+acquisition can reuse the saved HTML by URL, while forced refresh can create
+a separate scrape row.
+
 The constrained full installation and all 354 tests were verified in a separate
 temporary macOS arm64 / CPython 3.11.14 environment; both frozen bundles matched
 saved development scores exactly. This verifies software setup, not the runtime,

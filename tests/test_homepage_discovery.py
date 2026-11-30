@@ -5,10 +5,11 @@ import logging
 import sqlite3
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from ai_ecosystem.db.init_db import init_database
+from ai_ecosystem.db.init_db import backfill_legacy_discovery, init_database
 from ai_ecosystem.discovery.homepage_discovery import (
     FetchedHomepage,
     FetchedText,
@@ -20,11 +21,16 @@ from ai_ecosystem.discovery.homepage_discovery import (
     upsert_candidate_pages,
     update_domain_status,
 )
-from ai_ecosystem.acquisition.html_fetcher import existing_successful_scrape, select_candidate_pages
+from ai_ecosystem.acquisition.html_fetcher import (
+    existing_successful_scrape,
+    save_compressed_html,
+    select_candidate_pages,
+)
 from ai_ecosystem.acquisition.run_acquisition import AcquisitionConfig, acquire_candidate
 from ai_ecosystem.discovery.normalization import normalize_url
 from ai_ecosystem.discovery.robots_discovery import extract_sitemap_urls_from_robots
 from ai_ecosystem.discovery.sitemap_discovery import parse_sitemap_xml
+from test_run_acquisition import fetch_successful_html
 
 
 FAKE_HTML = """
@@ -882,7 +888,7 @@ class DiscoveryRefreshTest(unittest.TestCase):
             )
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
-    def test_candidate_only_success_survives_refresh_and_is_skipped(self) -> None:
+    def seed_candidate_only_scrape(self) -> tuple[int, int]:
         with sqlite3.connect(self.db_path) as connection:
             connection.execute("PRAGMA foreign_keys = ON")
             candidate_id = connection.execute(
@@ -891,12 +897,37 @@ class DiscoveryRefreshTest(unittest.TestCase):
                    VALUES ('shared.example', 'https://shared.example/legacy',
                            'https://shared.example/legacy', 'homepage', 'legacy_run')"""
             ).lastrowid
-            connection.execute(
+            scraped_id = connection.execute(
                 """INSERT INTO scraped_pages
                    (candidate_page_id, url, domain, scrape_status, html_path)
-                   VALUES (?, 'https://shared.example/legacy', 'shared.example', 'success', 'legacy.html')""",
+                   VALUES (?, 'https://shared.example/legacy', 'shared.example', 'success', 'legacy.html.gz')""",
                 (candidate_id,),
+            ).lastrowid
+        save_compressed_html(self.root / "legacy.html.gz", b"<html/>")
+        return candidate_id, scraped_id
+
+    def test_rediscovery_leaves_unobserved_legacy_candidate_out_of_inventory(self) -> None:
+        candidate_id, scraped_id = self.seed_candidate_only_scrape()
+        self.run_discovery("sample_2", "discovery_2", ["new"])
+        self.run_discovery("sample_2", "discovery_3", ["new"])
+        with sqlite3.connect(self.db_path) as connection:
+            self.assertEqual(
+                connection.execute("SELECT normalized_url, discovery_run_id FROM discovered_pages").fetchall(),
+                [("https://shared.example/new", "discovery_3")],
             )
+            self.assertEqual(
+                connection.execute("SELECT normalized_url FROM candidate_pages ORDER BY normalized_url").fetchall(),
+                [("https://shared.example/legacy",), ("https://shared.example/new",)],
+            )
+            self.assertEqual(
+                connection.execute("SELECT scraped_page_id, candidate_page_id, discovered_page_id FROM scraped_pages").fetchall(),
+                [(scraped_id, candidate_id, None)],
+            )
+
+    def test_migrated_candidate_only_scrape_survives_rediscovery_and_force_refresh(self) -> None:
+        candidate_id, scraped_id = self.seed_candidate_only_scrape()
+        self.assertEqual(backfill_legacy_discovery(self.db_path), 1)
+        self.assertEqual(backfill_legacy_discovery(self.db_path), 0)
         self.run_discovery("sample_2", "discovery_2", ["legacy", "new"])
         with sqlite3.connect(self.db_path) as connection:
             connection.row_factory = sqlite3.Row
@@ -908,9 +939,29 @@ class DiscoveryRefreshTest(unittest.TestCase):
                 connection.execute("SELECT discovery_run_id FROM candidate_pages WHERE id = ?", (candidate_id,))
                 .fetchone()[0], "legacy_run"
             )
-            self.assertIsNotNone(
-                existing_successful_scrape(connection, legacy.candidate_page_id, legacy.discovered_page_id)
+            self.assertEqual(
+                [tuple(row) for row in connection.execute(
+                    "SELECT scraped_page_id, candidate_page_id, discovered_page_id FROM scraped_pages"
+                )],
+                [(scraped_id, candidate_id, None)],
             )
+
+        config = AcquisitionConfig(1, 0, 1, True, False, "TestBot/0.1", 1)
+        with patch("ai_ecosystem.acquisition.run_acquisition.fetch_candidate_page") as fetch:
+            self.assertTrue(acquire_candidate(self.db_path, self.root, legacy, "reuse", config).skipped_existing)
+            fetch.assert_not_called()
+        with patch("ai_ecosystem.acquisition.run_acquisition.fetch_candidate_page", side_effect=fetch_successful_html) as fetch:
+            refreshed = acquire_candidate(
+                self.db_path, self.root, legacy, "refresh", replace(config, force_refresh=True)
+            )
+            fetch.assert_called_once()
+        self.assertEqual(refreshed.fetch_result.scrape_status, "success")
+        with sqlite3.connect(self.db_path) as connection:
+            self.assertEqual(
+                connection.execute("SELECT scraped_page_id, candidate_page_id, discovered_page_id FROM scraped_pages").fetchall(),
+                [(scraped_id, candidate_id, legacy.discovered_page_id)],
+            )
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_refresh_failure_rolls_back_cleanup(self) -> None:
         self.run_discovery("sample_1", "discovery_1", ["unacquired"])

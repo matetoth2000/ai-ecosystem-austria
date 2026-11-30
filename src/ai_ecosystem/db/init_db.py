@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import yaml
@@ -170,7 +172,7 @@ def ensure_acquisition_schema(connection: sqlite3.Connection) -> None:
 
 
 def ensure_discovered_pages_schema(connection: sqlite3.Connection) -> None:
-    """Create and backfill the first-class discovery inventory."""
+    """Create the first-class discovery inventory and its indexes."""
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS discovered_pages (
@@ -217,43 +219,61 @@ def ensure_discovered_pages_schema(connection: sqlite3.Connection) -> None:
         ON discovered_pages(domain, discovery_run_id);
         """
     )
-    connection.execute(
-        """
-        INSERT OR IGNORE INTO discovered_pages (
-            domain,
-            url,
-            normalized_url,
-            discovery_method,
-            page_type_guess,
-            priority,
-            url_depth,
-            source_domain,
-            discovered_from_url,
-            retained_at_discovery,
-            discard_reason,
-            discovery_run_id,
-            discovered_at,
-            updated_at
+
+
+def backfill_legacy_discovery(database: Path) -> int:
+    """Copy missing legacy candidate observations into an existing database."""
+    uri = database.resolve().as_uri() + "?mode=rw"
+    with closing(sqlite3.connect(uri, uri=True)) as connection, connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("BEGIN IMMEDIATE")
+        ensure_discovered_pages_schema(connection)
+        cursor = connection.execute(
+            """
+            INSERT INTO discovered_pages (
+                domain,
+                url,
+                normalized_url,
+                discovery_method,
+                page_type_guess,
+                priority,
+                url_depth,
+                source_domain,
+                discovered_from_url,
+                retained_at_discovery,
+                discard_reason,
+                discovery_run_id,
+                discovered_at,
+                updated_at
+            )
+            SELECT
+                cp.domain,
+                cp.url,
+                cp.normalized_url,
+                cp.discovery_method,
+                cp.page_type_guess,
+                cp.priority,
+                cp.url_depth,
+                cp.source_domain,
+                cp.discovered_from_url,
+                1,
+                NULL,
+                COALESCE(cp.discovery_run_id, 'historical_backfill'),
+                COALESCE(cp.last_discovered_at, cp.created_at, CURRENT_TIMESTAMP),
+                CURRENT_TIMESTAMP
+            FROM candidate_pages AS cp
+            WHERE cp.normalized_url IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM discovered_pages AS dp
+                  WHERE dp.discovery_run_id = COALESCE(cp.discovery_run_id, 'historical_backfill')
+                    AND dp.domain = cp.domain
+                    AND dp.normalized_url = cp.normalized_url
+                    AND dp.discovery_method IS cp.discovery_method
+              )
+            """
         )
-        SELECT
-            domain,
-            url,
-            normalized_url,
-            discovery_method,
-            page_type_guess,
-            priority,
-            url_depth,
-            source_domain,
-            discovered_from_url,
-            1,
-            NULL,
-            COALESCE(discovery_run_id, 'historical_backfill'),
-            COALESCE(last_discovered_at, created_at, CURRENT_TIMESTAMP),
-            CURRENT_TIMESTAMP
-        FROM candidate_pages
-        WHERE normalized_url IS NOT NULL
-        """
-    )
+        return cursor.rowcount
 
 
 def ensure_validation_schema(connection: sqlite3.Connection) -> None:
@@ -1187,6 +1207,18 @@ def init_database(project_root: Path | None = None) -> Path:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--backfill-legacy-discovery",
+        metavar="DATABASE",
+        type=Path,
+        help="Copy missing observations from legacy candidate_pages in an existing SQLite database.",
+    )
+    args = parser.parse_args()
+    if args.backfill_legacy_discovery is not None:
+        inserted = backfill_legacy_discovery(args.backfill_legacy_discovery)
+        print(f"Backfilled {inserted} discovery observations in {args.backfill_legacy_discovery}")
+        return
     db_path = init_database()
     print(f"Initialized SQLite database at {db_path}")
 
