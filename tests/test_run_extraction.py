@@ -9,7 +9,8 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import call, patch
 
 from ai_ecosystem.calibration.company_modeling_sources import load_sources
 from ai_ecosystem.db.init_db import init_database
@@ -653,15 +654,20 @@ class RunExtractionTest(unittest.TestCase):
                 )
                 connection.commit()
 
-            with patch(
-                "ai_ecosystem.extraction.run_extraction.extract_html_content",
-                return_value=ExtractedDocument("# Hello\n\nFirst version", "en"),
-            ) as extract_mock:
+            html = "<html><body>Hello</body></html>"
+
+            def metadata_for_mode(_html: str, *, extensive: bool) -> SimpleNamespace:
+                return SimpleNamespace(language="en", date="2020-03-01" if extensive else None)
+
+            with (
+                patch("trafilatura.extract", return_value="# Hello\n\nFirst version") as extract_mock,
+                patch("trafilatura.extract_metadata", side_effect=metadata_for_mode) as metadata_mock,
+            ):
                 first = run_extraction(project_root=project_root)
                 with patch("ai_ecosystem.extraction.run_extraction.atomic_write_text") as evidence_write:
                     second = run_extraction(project_root=project_root)
                 evidence_write.assert_not_called()
-                extract_mock.return_value = ExtractedDocument("# Refreshed\n\n## Details\n\nNew text", "de")
+                extract_mock.return_value = "# Refreshed\n\n## Details\n\nNew text"
                 forced = run_extraction(project_root=project_root, force_refresh=True)
 
             with sqlite3.connect(db_path) as connection:
@@ -677,6 +683,7 @@ class RunExtractionTest(unittest.TestCase):
             self.assertEqual((second["processed"], second["skipped"]), (0, 2))
             self.assertEqual(forced["successful"], 2)
             self.assertEqual(extract_mock.call_count, 4)
+            self.assertEqual(metadata_mock.call_args_list, [call(html, extensive=False), call(html, extensive=True)] * 2)
             self.assertEqual([r["scraped_page_id"] for r in rows], [new_id, legacy_id])
             self.assertIsNone(rows[0]["markdown_path"])
             self.assertEqual(project_root.resolve() / rows[1]["markdown_path"], legacy_markdown)
@@ -693,6 +700,8 @@ class RunExtractionTest(unittest.TestCase):
                 metadata = json.loads((project_root / row["metadata_path"]).read_bytes())
                 self.assertEqual(metadata["markdown_filename"], markdown_filename)
                 self.assertIsNone(metadata["title"])
+                self.assertEqual(metadata["language"], "en")
+                self.assertEqual(metadata["trafilatura_metadata"].get("date"), "2020-03-01" if markdown_filename else None)
 
             sources = load_sources(db_path, project_root, {"extraction_version": "v_test"}, company_ids=["C1"])
             self.assertEqual(sources["errors"], [])

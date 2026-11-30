@@ -126,7 +126,7 @@ def _metadata_to_dict(metadata: object | None) -> dict[str, object]:
     return result
 
 
-def extract_html_content(html: str) -> ExtractedDocument:
+def extract_html_content(html: str, *, extensive_metadata: bool = True) -> ExtractedDocument:
     """Extract main content with Trafilatura."""
     try:
         import trafilatura
@@ -149,7 +149,7 @@ def extract_html_content(html: str) -> ExtractedDocument:
     language = None
     metadata_dict: dict[str, object] = {}
     try:
-        metadata = trafilatura.extract_metadata(html)
+        metadata = trafilatura.extract_metadata(html, extensive=extensive_metadata)
     except Exception:
         metadata = None
     if metadata is not None:
@@ -728,19 +728,21 @@ def process_candidate(
 
     started = time.perf_counter()
     extracted_at = utc_now_iso()
+    # Markdown-backed evidence keeps the original date search when reprocessed.
+    keep_markdown = existing is not None and existing["markdown_path"] is not None
     html_for_links: str | None = None
     evidence: WrittenEvidence | None = None
     try:
         html = read_gzip_html(project_root, candidate.html_path)
         html_for_links = html
-        document = extract_html_content(html)
+        document = extract_html_content(html, extensive_metadata=keep_markdown)
         evidence = write_evidence_package(
             project_root,
             extraction_config,
             candidate,
             document,
             extracted_at,
-            keep_markdown=existing is not None and existing["markdown_path"] is not None,
+            keep_markdown=keep_markdown,
         )
         result = ExtractionResult(
             candidate=candidate,
