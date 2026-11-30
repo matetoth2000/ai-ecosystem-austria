@@ -53,6 +53,18 @@ class ExtractedDocument:
 
 
 @dataclass(frozen=True)
+class WrittenEvidence:
+    markdown_path: str
+    text_path: str
+    metadata_path: str
+    content_sha256: str
+    word_count: int
+    markdown: str
+    text: str
+    metadata: dict[str, object]
+
+
+@dataclass(frozen=True)
 class ExtractionResult:
     candidate: ExtractionCandidate
     status: str
@@ -203,7 +215,7 @@ def write_evidence_package(
     candidate: ExtractionCandidate,
     document: ExtractedDocument,
     extracted_at: str,
-) -> tuple[str, str, str, str, int]:
+) -> WrittenEvidence:
     markdown = document.markdown.strip() + "\n"
     plain_text = markdown_to_plain_text(markdown)
     text_for_hash = plain_text.strip()
@@ -230,15 +242,19 @@ def write_evidence_package(
         "trafilatura_metadata": document.metadata or {},
     }
 
+    text = text_for_hash + "\n"
     atomic_write_text(markdown_path, markdown)
-    atomic_write_text(text_path, text_for_hash + "\n")
+    atomic_write_text(text_path, text)
     atomic_write_text(metadata_path, json.dumps(metadata, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
-    return (
-        relative_path(project_root, markdown_path),
-        relative_path(project_root, text_path),
-        relative_path(project_root, metadata_path),
-        sha256,
-        words,
+    return WrittenEvidence(
+        markdown_path=relative_path(project_root, markdown_path),
+        text_path=relative_path(project_root, text_path),
+        metadata_path=relative_path(project_root, metadata_path),
+        content_sha256=sha256,
+        word_count=words,
+        markdown=markdown,
+        text=text,
+        metadata=metadata,
     )
 
 
@@ -380,14 +396,23 @@ def populate_page_features(
     project_root: Path,
     result: ExtractionResult,
     extraction_version: str,
+    *,
+    evidence: WrittenEvidence | None = None,
 ) -> None:
     if result.extracted_page_id is None or not result.markdown_path or not result.text_path:
         return
-    markdown_file = project_root / result.markdown_path
-    text_file = project_root / result.text_path
-    markdown = markdown_file.read_text(encoding="utf-8") if markdown_file.is_file() else ""
-    text = text_file.read_text(encoding="utf-8") if text_file.is_file() else ""
-    metadata = load_json_file(project_root, result.metadata_path)
+    if evidence is None:
+        markdown_file = project_root / result.markdown_path
+        text_file = project_root / result.text_path
+        markdown = markdown_file.read_text(encoding="utf-8") if markdown_file.is_file() else ""
+        text = text_file.read_text(encoding="utf-8") if text_file.is_file() else ""
+        metadata = load_json_file(project_root, result.metadata_path)
+    else:
+        # Match the universal-newline read of the written Markdown. Plain text
+        # already has normalized newlines, and JSON preserves title and language.
+        markdown = evidence.markdown.replace("\n", os.linesep).replace("\r\n", "\n").replace("\r", "\n")
+        text = evidence.text
+        metadata = evidence.metadata
     headings, hierarchy = extract_heading_hierarchy(markdown)
     title = metadata.get("title") or result.candidate.title
     language = result.language or metadata.get("language")
@@ -684,11 +709,12 @@ def process_candidate(
     started = time.perf_counter()
     extracted_at = utc_now_iso()
     html_for_links: str | None = None
+    evidence: WrittenEvidence | None = None
     try:
         html = read_gzip_html(project_root, candidate.html_path)
         html_for_links = html
         document = extract_html_content(html)
-        markdown_path, text_path, metadata_path, sha256, words = write_evidence_package(
+        evidence = write_evidence_package(
             project_root,
             extraction_config,
             candidate,
@@ -700,11 +726,11 @@ def process_candidate(
             status="success",
             language=document.language,
             extracted_at=extracted_at,
-            markdown_path=markdown_path,
-            text_path=text_path,
-            metadata_path=metadata_path,
-            content_sha256=sha256,
-            word_count=words,
+            markdown_path=evidence.markdown_path,
+            text_path=evidence.text_path,
+            metadata_path=evidence.metadata_path,
+            content_sha256=evidence.content_sha256,
+            word_count=evidence.word_count,
             extraction_error=None,
             extraction_time_seconds=time.perf_counter() - started,
             extraction_run_id=extraction_run_id,
@@ -788,7 +814,9 @@ def process_candidate(
             extracted_page_id=extracted_page_id,
             extraction_run_id=result.extraction_run_id,
         )
-        populate_page_features(connection, project_root, result, extraction_config.extraction_version)
+        populate_page_features(
+            connection, project_root, result, extraction_config.extraction_version, evidence=evidence
+        )
         if html_for_links is not None:
             populate_page_links(connection, extracted_page_id, candidate, html_for_links)
     return result

@@ -12,11 +12,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ai_ecosystem.db.init_db import init_database
+from ai_ecosystem.extraction.config import load_extraction_config
 from ai_ecosystem.extraction.run_extraction import (
     ExtractedDocument,
     ExtractionCandidate,
     build_parser,
     extract_links_from_html,
+    populate_page_features,
+    process_candidate,
     run_extraction,
     select_extraction_candidates,
 )
@@ -459,6 +462,55 @@ class RunExtractionTest(unittest.TestCase):
             self.assertEqual(run[5], 0)
             self.assertIsNotNone(run[6])
             extract_mock.assert_called_once()
+
+    def test_fresh_features_match_saved_evidence_without_rereading_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            write_temp_config(root)
+            db = init_database(root)
+            config = load_extraction_config(root)
+            html_path = "data/raw/html/example.at/page.html.gz"
+            write_gzip_html(root, html_path, "<html><body>Example</body></html>")
+            url = "https://example.at/page"
+            title = "Title with\rnewline"
+            document = ExtractedDocument(
+                markdown="  # First\r\n\r\nParagraph one.\r\r## Second\r\n\r\nParagraph two.  ",
+                metadata={"title": "Unused nested title", "language": "de"},
+            )
+            evidence_filenames = {"page.md", "page.txt", "metadata.json"}
+            saved_read_text = Path.read_text
+            reads = []
+
+            def track_read(path, *args, **kwargs):
+                if path.name in evidence_filenames:
+                    reads.append(path.name)
+                return saved_read_text(path, *args, **kwargs)
+
+            with sqlite3.connect(db) as connection:
+                connection.row_factory = sqlite3.Row
+                scrape_id = insert_scraped_page(connection, url=url, domain="example.at", html_path=html_path)
+                candidate = ExtractionCandidate(scrape_id, "example.at", url, html_path, title)
+                with (
+                    patch("ai_ecosystem.extraction.run_extraction.extract_html_content", return_value=document),
+                    patch.object(Path, "read_text", track_read),
+                ):
+                    result = process_candidate(root, connection, candidate, config, False, "fixture")
+                    self.assertEqual(result.status, "success")
+                    self.assertEqual(reads, [])
+                    in_memory = dict(connection.execute("SELECT * FROM page_features").fetchone())
+
+                    populate_page_features(connection, root, result, config.extraction_version)
+                    self.assertCountEqual(reads, evidence_filenames)
+                    from_disk = dict(connection.execute("SELECT * FROM page_features").fetchone())
+
+            self.assertEqual(in_memory, from_disk)
+            self.assertEqual(in_memory["title"], title)
+            self.assertIsNone(in_memory["language"])
+            self.assertEqual(json.loads(in_memory["headings"]), ["First", "Second"])
+            self.assertEqual(json.loads(in_memory["heading_hierarchy"]), [
+                {"level": 1, "text": "First"}, {"level": 2, "text": "Second"},
+            ])
+            self.assertEqual(in_memory["paragraph_count"], 3)
 
     def test_malformed_html_failure_is_recorded_and_run_continues(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
