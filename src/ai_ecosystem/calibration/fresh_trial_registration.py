@@ -17,13 +17,11 @@ VERSION = 'fresh_acquisition_trial_v1'
 
 
 def history_hosts(connection):
-    """Include failed attempts, legacy rows and redirect/discovered alias hosts."""
+    """Include failed attempts, discovered hosts and scrape redirect hosts."""
     columns = {
         'domain_discovery_status': ('domain',),
         'discovered_pages': ('domain', 'source_domain', 'url'),
-        'candidate_pages': ('domain', 'source_domain', 'url'),
         'scraped_pages': ('domain', 'url', 'final_url'),
-        'url_retention_audit': ('domain',),
     }
     counts, seen = {}, set()
     for table, fields in columns.items():
