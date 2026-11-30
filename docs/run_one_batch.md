@@ -318,25 +318,32 @@ writes remain available for the next invocation.
 python -m ai_ecosystem.extraction.run_extraction --sample-id fresh_acquisition_trial_20261119_v1
 ```
 
-This applies Trafilatura to successful acquired HTML and persists canonical text,
-Markdown, metadata, page features and links for the batch's domains.
+This applies Trafilatura to successful acquired HTML and derives text and headings
+from Markdown in memory for the batch's domains.
 
 **Expected output/completion:** progress ends in `Extraction summary` with run ID,
 version, selected/processed/skipped/successful/failed counts and runtime. Evidence
-is stored at `data/extracted/pages/<shard>/<scraped_page_id>/` as `page.md`,
-`page.txt` and `metadata.json`. SQLite records `extracted_pages`, `page_features`,
-`page_links` and `extraction_runs`. A batch with failed/deferred acquisition has
-fewer inputs; successful extraction does not repair that earlier coverage gap.
+is stored at `data/extracted/pages/<shard>/<scraped_page_id>/`. New pages write
+`page.txt` and `metadata.json` with a null Markdown path and filename. Existing
+Markdown-backed pages keep the three-file format, including `page.md`. The legacy
+lexical page scorer and page annotation runner require Markdown-backed inputs.
+Frozen company scoring and company profile preparation use the two-file format as
+well as the legacy format. SQLite records `extracted_pages`, `page_features`,
+`page_links` and `extraction_runs`. Failed or deferred acquisition leaves fewer
+inputs for extraction.
 
 **Retry/overwrite:** results commit per page. Rerun this command after interruption
-or failures; compatible successful extraction records with paths/hash and matching
-features are skipped, while failed/incomplete records are retried. There is no
-`--resume` flag or within-page extraction retry loop. The skip check does not
-verify evidence files exist on disk. `--force-refresh` reprocesses successes;
-processed pages replace deterministic evidence files and upsert metadata/features/
-links. The configured `overwrite_existing: false` is not a separate file-level
-protection in this writer. Keep the current extraction version/settings for frozen
-scoring. Use `--sample-id` here, not the legacy page-validation `--sample`.
+or failures. A successful page with a content hash, matching features and all its
+required files on disk is skipped without rewriting evidence. Failed or incomplete
+pages retry, including pages missing `page.txt`, `metadata.json` or a recorded
+`page.md`. `--force-refresh` also reprocesses complete pages. For Markdown-backed
+pages, it rewrites all three files from the same extraction. Two-file pages stay
+two-file. Processed pages upsert metadata, features and links. The command has
+no `--resume` flag or within-page retry loop. The `overwrite_existing` config
+value does not block writes for pages selected for reprocessing. The skip check
+verifies file presence and a recorded hash. It does not rehash files. Use
+`--sample-id` for the company batch. `--sample` selects a legacy page-validation
+sample. Keep the current extraction version and settings for frozen scoring.
 
 Record the batch ID alongside the printed extraction run ID: the database's
 legacy `extraction_runs.sample_id` receives `--sample`, not this generic

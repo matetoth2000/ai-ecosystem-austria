@@ -130,8 +130,9 @@ fetch/storage helpers from `acquisition/html_fetcher.py`. Both acquisition comma
 accept only `--fetch-scope discovered`. Discovery records eligible homepage and
 sitemap observations. Acquisition selects one record per domain and normalized
 URL and reuses successful scrapes with saved HTML by default.
-Extraction writes canonical `page.md`, `page.txt` and
-`metadata.json` packages under `data/extracted/pages/` plus database features/links.
+Extraction writes `page.txt` and `metadata.json` under `data/extracted/pages/`
+plus database features and links. Existing Markdown-backed pages retain their
+three-file format with `page.md` on refresh.
 Its `--sample-id` selects a generic domain sample; `--sample` instead selects a
 legacy page-validation sample.
 

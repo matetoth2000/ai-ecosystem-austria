@@ -54,7 +54,7 @@ class ExtractedDocument:
 
 @dataclass(frozen=True)
 class WrittenEvidence:
-    markdown_path: str
+    markdown_path: str | None
     text_path: str
     metadata_path: str
     content_sha256: str
@@ -215,6 +215,8 @@ def write_evidence_package(
     candidate: ExtractionCandidate,
     document: ExtractedDocument,
     extracted_at: str,
+    *,
+    keep_markdown: bool,
 ) -> WrittenEvidence:
     markdown = document.markdown.strip() + "\n"
     plain_text = markdown_to_plain_text(markdown)
@@ -222,7 +224,7 @@ def write_evidence_package(
     sha256 = content_hash(text_for_hash)
     words = word_count(text_for_hash)
 
-    markdown_path = evidence_markdown_path(extraction_config, candidate.scraped_page_id)
+    markdown_path = evidence_markdown_path(extraction_config, candidate.scraped_page_id) if keep_markdown else None
     text_path = evidence_text_path(extraction_config, candidate.scraped_page_id)
     metadata_path = evidence_metadata_path(extraction_config, candidate.scraped_page_id)
     metadata = {
@@ -233,7 +235,7 @@ def write_evidence_package(
         "extraction_version": extraction_config.extraction_version,
         "language": document.language,
         "extraction_timestamp": extracted_at,
-        "markdown_filename": markdown_path.name,
+        "markdown_filename": markdown_path.name if markdown_path is not None else None,
         "text_filename": text_path.name,
         "markdown_char_count": len(markdown),
         "text_char_count": len(text_for_hash),
@@ -243,11 +245,12 @@ def write_evidence_package(
     }
 
     text = text_for_hash + "\n"
-    atomic_write_text(markdown_path, markdown)
+    if markdown_path is not None:
+        atomic_write_text(markdown_path, markdown)
     atomic_write_text(text_path, text)
     atomic_write_text(metadata_path, json.dumps(metadata, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
     return WrittenEvidence(
-        markdown_path=relative_path(project_root, markdown_path),
+        markdown_path=relative_path(project_root, markdown_path) if markdown_path is not None else None,
         text_path=relative_path(project_root, text_path),
         metadata_path=relative_path(project_root, metadata_path),
         content_sha256=sha256,
@@ -324,28 +327,41 @@ def select_extraction_candidates(
     ]
 
 
-def existing_successful_extraction(
+def get_existing_extraction(
     connection: sqlite3.Connection,
     scraped_page_id: int,
     extraction_version: str,
 ) -> sqlite3.Row | None:
+    # Older failed refreshes could clear the extraction's Markdown path while
+    # leaving the previous feature row and its path intact.
     return connection.execute(
         """
-        SELECT e.extracted_page_id
+        SELECT e.extraction_status, e.text_path, e.metadata_path, e.content_sha256,
+               COALESCE(e.markdown_path, pf.markdown_path) AS markdown_path,
+               pf.extracted_page_id AS feature_page_id
         FROM extracted_pages AS e
-        JOIN page_features AS pf
+        LEFT JOIN page_features AS pf
           ON pf.extracted_page_id = e.extracted_page_id
          AND pf.feature_version = e.extraction_version
         WHERE e.scraped_page_id = ?
           AND e.extraction_version = ?
-          AND e.extraction_status = 'success'
-          AND e.markdown_path IS NOT NULL
-          AND e.text_path IS NOT NULL
-          AND e.metadata_path IS NOT NULL
-          AND e.content_sha256 IS NOT NULL
         """,
         (scraped_page_id, extraction_version),
     ).fetchone()
+
+
+def has_complete_evidence(project_root: Path, existing: sqlite3.Row | None) -> bool:
+    if (
+        existing is None
+        or existing["extraction_status"] != "success"
+        or existing["feature_page_id"] is None
+        or not existing["content_sha256"]
+    ):
+        return False
+    required_paths = [existing["text_path"], existing["metadata_path"]]
+    if existing["markdown_path"] is not None:
+        required_paths.append(existing["markdown_path"])
+    return all(path and (project_root / path).is_file() for path in required_paths)
 
 
 def get_discovery_page_type(connection: sqlite3.Connection, scraped_page_id: int) -> str | None:
@@ -399,9 +415,11 @@ def populate_page_features(
     *,
     evidence: WrittenEvidence | None = None,
 ) -> None:
-    if result.extracted_page_id is None or not result.markdown_path or not result.text_path:
+    if result.extracted_page_id is None or not result.text_path:
         return
     if evidence is None:
+        if not result.markdown_path:
+            return
         markdown_file = project_root / result.markdown_path
         text_file = project_root / result.text_path
         markdown = markdown_file.read_text(encoding="utf-8") if markdown_file.is_file() else ""
@@ -639,7 +657,8 @@ def upsert_extraction_result(
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(scraped_page_id, extraction_version) DO UPDATE SET
             extraction_status = excluded.extraction_status,
-            markdown_path = excluded.markdown_path,
+            markdown_path = CASE WHEN excluded.extraction_status = 'success'
+                                 THEN excluded.markdown_path ELSE extracted_pages.markdown_path END,
             text_path = excluded.text_path,
             metadata_path = excluded.metadata_path,
             language = excluded.language,
@@ -685,11 +704,12 @@ def process_candidate(
     force_refresh: bool,
     extraction_run_id: str,
 ) -> ExtractionResult:
-    if not force_refresh and existing_successful_extraction(
+    existing = get_existing_extraction(
         connection,
         candidate.scraped_page_id,
         extraction_config.extraction_version,
-    ):
+    )
+    if not force_refresh and has_complete_evidence(project_root, existing):
         return ExtractionResult(
             candidate=candidate,
             status="success",
@@ -720,6 +740,7 @@ def process_candidate(
             candidate,
             document,
             extracted_at,
+            keep_markdown=existing is not None and existing["markdown_path"] is not None,
         )
         result = ExtractionResult(
             candidate=candidate,
