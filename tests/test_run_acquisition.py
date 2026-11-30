@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -139,6 +140,12 @@ def successful_result(candidate: CandidatePage, acquisition_run_id: str) -> Fetc
         retained_at_discovery=1,
         acquisition_run_id=acquisition_run_id,
     )
+
+
+def fetch_successful_html(candidate, root, run_id, *_args):
+    path = html_fetcher.html_storage_path(root, candidate.domain, candidate.normalized_url)
+    html_fetcher.save_compressed_html(path, b"<html>fixture</html>")
+    return replace(successful_result(candidate, run_id), html_path=str(path.relative_to(root)))
 
 
 def timeout_result(candidate: CandidatePage, acquisition_run_id: str) -> FetchResult:
@@ -308,6 +315,7 @@ class RunAcquisitionTest(unittest.TestCase):
                     acquisition_run_id="old_run",
                 )
                 upsert_scraped_page(connection, old_result)
+                html_fetcher.save_compressed_html(project_root / old_result.html_path, b"<html/>")
                 connection.commit()
 
             with patch("ai_ecosystem.acquisition.run_acquisition.fetch_candidate_page") as fetch_mock:
@@ -327,6 +335,52 @@ class RunAcquisitionTest(unittest.TestCase):
             self.assertIn("Skipped: 1", output)
             with sqlite3.connect(db_path) as connection:
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM scraped_pages").fetchone()[0], 1)
+
+            (project_root / old_result.html_path).unlink()
+            with patch.object(acquisition_runner, "fetch_candidate_page", side_effect=fetch_successful_html) as fetch:
+                retry = run_quietly("sample_test", "discovered", project_root=project_root)
+            fetch.assert_called_once()
+            self.assertEqual(retry["pages_fetched"], 1)
+            self.assertEqual(retry["pages_skipped"], 0)
+
+    def test_rediscovery_reuses_only_successful_html_on_disk(self) -> None:
+        for status, file_present, force, expect_skip in (
+            ("success", True, False, True),
+            ("success", False, False, False),
+            ("timeout", True, False, False),
+            ("success", True, True, False),
+        ):
+            with self.subTest(status=status, present=file_present, force=force), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                write_temp_config(root)
+                db = init_database(root)
+                domain = "example.com"
+                url = "https://example.com/shared"
+                with sqlite3.connect(db) as conn:
+                    insert_sample(conn, "trial", [domain])
+                    old_id = insert_discovered(conn, domain, url + "/?utm_source=old", url)
+                    conn.execute("UPDATE discovered_pages SET discovery_run_id='old'")
+                    new_id = insert_discovered(conn, domain, url, url, retained=1)
+                    candidate_id = insert_candidate(conn, domain, url, url)
+                    scrape_id = conn.execute(
+                        """INSERT INTO scraped_pages(discovered_page_id, domain, url, scrape_status, html_path)
+                           VALUES (?, ?, ?, ?, 'saved.html.gz')""", (old_id, domain, url + "/?utm_source=old", status)
+                    ).lastrowid
+                if file_present:
+                    html_fetcher.save_compressed_html(root / "saved.html.gz", b"<html/>")
+                with patch.object(acquisition_runner, "fetch_candidate_page", side_effect=fetch_successful_html) as fetch:
+                    summary = run_quietly("trial", "discovered", force_refresh=force, project_root=root)
+                self.assertEqual(summary["pages_skipped"], int(expect_skip))
+                if expect_skip:
+                    fetch.assert_not_called()
+                    with sqlite3.connect(db) as conn:
+                        self.assertEqual(conn.execute(
+                            "SELECT scraped_page_id, discovered_page_id, candidate_page_id FROM scraped_pages"
+                        ).fetchall(), [(scrape_id, old_id, None)])
+                else:
+                    fetch.assert_called_once()
+                    selected = fetch.call_args.args[0]
+                    self.assertEqual((selected.discovered_page_id, selected.candidate_page_id), (new_id, candidate_id))
 
     def test_failures_are_recorded_and_logged(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

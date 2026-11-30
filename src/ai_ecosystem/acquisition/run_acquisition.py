@@ -19,12 +19,12 @@ from ai_ecosystem.acquisition.html_fetcher import (
     HTML_STATUSES,
     CandidatePage,
     FetchResult,
-    existing_successful_scrape,
     fetch_candidate_page,
     generate_acquisition_run_id,
     insert_acquisition_run,
     measure_stage,
     require_discovered_fetch_scope,
+    reusable_scrape,
     select_candidate_pages,
     setup_acquisition_logger,
     upsert_scraped_page,
@@ -138,14 +138,10 @@ def acquire_candidate(
     started = time.perf_counter()
     status = "unexpected_error"
     try:
-        with measure_stage(timings, "database_read"):
-            with closing(sqlite3.connect(db_path, timeout=60)) as connection:
+        if acquisition_config.skip_existing and not acquisition_config.force_refresh:
+            with measure_stage(timings, "database_read"), closing(sqlite3.connect(db_path, timeout=60)) as connection:
                 connection.row_factory = sqlite3.Row
-                connection.execute("PRAGMA foreign_keys = ON;")
-                existing = existing_successful_scrape(
-                    connection, candidate.candidate_page_id, candidate.discovered_page_id
-                )
-                if acquisition_config.skip_existing and not acquisition_config.force_refresh and existing:
+                if reusable_scrape(connection, project_root, candidate):
                     status = "skipped_existing"
                     return AcquisitionWorkerResult(candidate=candidate, fetch_result=None, skipped_existing=True)
 

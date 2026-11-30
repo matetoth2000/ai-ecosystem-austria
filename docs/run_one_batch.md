@@ -274,7 +274,9 @@ domain deferral; in-flight requests finish, and later invocations start a fresh
 guard. Deferred URLs remain discovered and receive no acquisition row for that
 deferral. There is no `--resume` flag. `--force-refresh` bypasses success skipping
 and can replace stored HTML/metadata; it is not needed for ordinary retries.
-Success skipping checks database status/path metadata, not actual file existence.
+Reuse requires a successful scrape whose stored HTML file exists. A later
+discovery can reuse the same domain and normalized requested URL under different
+IDs. If all matching files are missing, the URL is eligible for fetching.
 An interrupted/exception summary is not a normal completed run; completed page
 writes remain available for the next invocation.
 

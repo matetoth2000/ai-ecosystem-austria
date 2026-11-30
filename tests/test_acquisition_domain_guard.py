@@ -16,6 +16,7 @@ from ai_ecosystem.acquisition.run_acquisition import DomainFailureGuard, load_ac
 from ai_ecosystem.db.init_db import init_database
 from test_html_fetcher import FakeSession
 from test_run_acquisition import (
+    fetch_successful_html,
     insert_discovered,
     insert_sample,
     run_quietly,
@@ -108,7 +109,7 @@ class DomainFailureGuardTest(unittest.TestCase):
             def first_fetch(candidate, _root, run_id, *_args):
                 calls.append(candidate.url)
                 if candidate.domain == "b.example":
-                    return successful_result(candidate, run_id)
+                    return fetch_successful_html(candidate, root, run_id)
                 index = int(candidate.url.rsplit("/", 1)[1])
                 if index == 1:
                     return replace(timeout_result(candidate, run_id), scrape_status="http_error", http_status=404)

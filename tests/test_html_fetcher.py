@@ -18,6 +18,7 @@ from ai_ecosystem.acquisition.html_fetcher import (
     fetch_candidate_page,
     html_storage_path,
     normalized_url_hash,
+    save_compressed_html,
     select_candidate_pages,
     upsert_scraped_page,
 )
@@ -202,6 +203,7 @@ class HtmlFetcherTest(unittest.TestCase):
 
             candidate = CandidatePage(candidate_page_id, None, "example.com", "https://www.example.com/", "https://example.com", None)
             logger = logging.getLogger("test_skip_existing")
+            save_compressed_html(project_root / result.html_path, b"<html/>")
             with patch("ai_ecosystem.acquisition.html_fetcher.fetch_candidate_page") as fetch_mock:
                 skipped = acquire_one_candidate(
                     db_path,
@@ -278,6 +280,7 @@ class HtmlFetcherTest(unittest.TestCase):
             )
             candidate = CandidatePage(candidate_page_id, None, "example.com", "https://www.example.com/", "https://example.com", None)
             logger = logging.getLogger("test_force_refresh")
+            save_compressed_html(project_root / "data/raw/html/example.com/old.html.gz", b"<html/>")
             with patch("ai_ecosystem.acquisition.html_fetcher.fetch_candidate_page", return_value=new_result) as fetch_mock:
                 acquired = acquire_one_candidate(
                     db_path,

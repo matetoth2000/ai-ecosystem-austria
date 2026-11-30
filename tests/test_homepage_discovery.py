@@ -779,6 +779,7 @@ class DiscoveryRefreshTest(unittest.TestCase):
 
     def save_acquired_page(self, path: str) -> tuple[int, int, int]:
         url = f"https://shared.example/{path}"
+        (self.root / "saved.html").write_text("<html/>", encoding="utf-8")
         with sqlite3.connect(self.db_path) as connection:
             connection.execute("PRAGMA foreign_keys = ON")
             discovered_id = connection.execute(

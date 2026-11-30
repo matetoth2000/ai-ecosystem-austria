@@ -333,6 +333,42 @@ def existing_successful_scrape(
     ).fetchone()
 
 
+def reusable_scrape(
+    connection: sqlite3.Connection, project_root: Path, candidate: CandidatePage
+) -> sqlite3.Row | None:
+    existing = existing_successful_scrape(
+        connection, candidate.candidate_page_id, candidate.discovered_page_id
+    )
+    if existing is not None and (project_root / existing["html_path"]).is_file():
+        return existing
+
+    # Discovery preserves the source rows linked to a scrape, including
+    # candidate-only historical rows. Their normalized URLs identify the request.
+    matches = connection.execute(
+        """
+        SELECT scraped_page_id, html_path FROM scraped_pages
+        WHERE discovered_page_id IN (
+            SELECT discovered_page_id FROM discovered_pages
+            WHERE domain = :domain AND normalized_url = :url
+        ) AND scrape_status = 'success' AND html_path IS NOT NULL
+        UNION
+        SELECT scraped_page_id, html_path FROM scraped_pages
+        WHERE candidate_page_id IN (
+            SELECT id FROM candidate_pages
+            WHERE domain = :domain AND normalized_url = :url
+        ) AND scrape_status = 'success' AND html_path IS NOT NULL
+        ORDER BY scraped_page_id
+        """,
+        {"domain": candidate.domain, "url": candidate.normalized_url},
+    )
+    for row in matches:
+        if existing is not None and row["scraped_page_id"] == existing["scraped_page_id"]:
+            continue
+        if (project_root / row["html_path"]).is_file():
+            return row
+    return None
+
+
 def upsert_scraped_page(connection: sqlite3.Connection, result: FetchResult) -> None:
     existing: sqlite3.Row | tuple | None = None
     if result.discovered_page_id is not None:
@@ -598,14 +634,11 @@ def acquire_one_candidate(
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON;")
         ensure_acquisition_schema(connection)
-        existing = existing_successful_scrape(
-            connection,
-            candidate.candidate_page_id,
-            candidate.discovered_page_id,
-        )
-        if skip_existing and not force_refresh and existing:
-            logger.info("url=%s status=skipped_existing html_path=%s", candidate.url, existing["html_path"])
-            return None
+        if skip_existing and not force_refresh:
+            existing = reusable_scrape(connection, project_root, candidate)
+            if existing:
+                logger.info("url=%s status=skipped_existing html_path=%s", candidate.url, existing["html_path"])
+                return None
 
     result = fetch_candidate_page(
         candidate,
