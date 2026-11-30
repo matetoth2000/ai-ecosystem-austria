@@ -74,6 +74,7 @@ def insert_validation_sample_row(
     scraped_page_id: int,
     domain: str,
     url: str,
+    discovery_page_type: str | None = "about",
 ) -> None:
     cursor = connection.execute(
         """
@@ -87,9 +88,9 @@ def insert_validation_sample_row(
             retained_at_discovery,
             discovery_run_id
         )
-        VALUES (?, ?, ?, 'homepage', 'about', 80, 1, 'test_run')
+        VALUES (?, ?, ?, 'homepage', ?, 80, 1, 'test_run')
         """,
-        (domain, url, url),
+        (domain, url, url, discovery_page_type),
     )
     discovered_page_id = int(cursor.lastrowid)
     connection.execute(
@@ -123,6 +124,57 @@ def insert_validation_sample_row(
 
 
 class RunExtractionTest(unittest.TestCase):
+    def test_page_feature_type_comes_from_linked_discovery_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            project_root = Path(tmp_dir)
+            write_temp_config(project_root)
+            db_path = init_database(project_root)
+            domain = "example.at"
+            label_by_url = {
+                "https://example.at/about": "about",
+                "https://example.at/unknown": "unknown",
+                "https://example.at/unlabeled": None,
+                "https://example.at/candidate-only": None,
+            }
+            html_path = "data/raw/html/example.at/page.html.gz"
+            write_gzip_html(project_root, html_path, "<html><body>Example text.</body></html>")
+            with sqlite3.connect(db_path) as connection:
+                connection.execute("INSERT INTO domains (domain) VALUES (?)", (domain,))
+                for url, label in label_by_url.items():
+                    scrape_id = insert_scraped_page(connection, url=url, domain=domain, html_path=html_path)
+                    if url.endswith("/candidate-only"):
+                        candidate_id = connection.execute(
+                            """INSERT INTO candidate_pages (domain, url, normalized_url, page_type_guess)
+                               VALUES (?, ?, ?, 'service')""",
+                            (domain, url, url),
+                        ).lastrowid
+                        connection.execute(
+                            "UPDATE scraped_pages SET candidate_page_id = ? WHERE scraped_page_id = ?",
+                            (candidate_id, scrape_id),
+                        )
+                    else:
+                        insert_validation_sample_row(
+                            connection, sample_id="smoke_v1", scraped_page_id=scrape_id,
+                            domain=domain, url=url, discovery_page_type=label,
+                        )
+
+            with patch(
+                "ai_ecosystem.extraction.run_extraction.extract_html_content",
+                return_value=ExtractedDocument("Example text."),
+            ):
+                summary = run_extraction(project_root=project_root)
+
+            with sqlite3.connect(db_path) as connection:
+                features = dict(connection.execute(
+                    """SELECT s.url, p.page_type_guess FROM scraped_pages AS s
+                       JOIN extracted_pages AS e ON e.scraped_page_id = s.scraped_page_id
+                       JOIN page_features AS p ON p.extracted_page_id = e.extracted_page_id
+                       WHERE e.extraction_status = 'success'"""
+                ))
+            self.assertEqual(summary["successful"], 4)
+            self.assertEqual(summary["failed"], 0)
+            self.assertEqual(features, label_by_url)
+
     def test_malformed_link_url_is_skipped_while_valid_links_are_retained(self) -> None:
         candidate = ExtractionCandidate(
             scraped_page_id=1,

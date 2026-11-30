@@ -335,14 +335,10 @@ def existing_successful_extraction(
 def get_discovery_page_type(connection: sqlite3.Connection, scraped_page_id: int) -> str | None:
     row = connection.execute(
         """
-        SELECT
-            COALESCE(dp.page_type_guess, cp.page_type_guess, rvs.page_type_guess) AS page_type_guess
+        SELECT dp.page_type_guess
         FROM scraped_pages AS s
-        LEFT JOIN discovered_pages AS dp ON dp.discovered_page_id = s.discovered_page_id
-        LEFT JOIN candidate_pages AS cp ON cp.id = s.candidate_page_id
-        LEFT JOIN retention_validation_sample AS rvs ON rvs.scraped_page_id = s.scraped_page_id
+        JOIN discovered_pages AS dp ON dp.discovered_page_id = s.discovered_page_id
         WHERE s.scraped_page_id = ?
-        LIMIT 1
         """,
         (scraped_page_id,),
     ).fetchone()
