@@ -259,8 +259,11 @@ attempted, fetched, failed, skipped and deferred counts, and `Log path:`. HTML i
 stored at `data/raw/html/<domain>/<url_hash>.html.gz`; `scraped_pages` and
 `acquisition_runs` are updated. Read failed/deferred details in
 `logs/acquisition_<run_id>.log`. Fetched counts can include non-HTML responses;
-only successful HTML is eligible for extraction. `--fetch-scope discovered` is
-not capped by the retained-candidate limit of 20.
+only successful HTML is eligible for extraction. Discovered mode includes
+eligible URLs beyond the retained-candidate limit of 20. Both acquisition
+commands reject `--fetch-scope retained` and older configs with
+`acquisition.fetch_scope: retained` before fetching. Remove the obsolete config
+setting if you intend to run discovery-based acquisition with the command above.
 
 **Retry/overwrite:** with current configuration, rerunning skips recorded
 successful HTML, retries failed/unattempted URLs, and creates a new run ID.

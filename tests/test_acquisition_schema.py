@@ -238,8 +238,7 @@ class AcquisitionSchemaTest(unittest.TestCase):
         acquisition = config["acquisition"]
         validation = config["validation"]
 
-        self.assertEqual(acquisition["fetch_scope"], "discovered")
-        self.assertIn(acquisition["fetch_scope"], {"discovered", "retained"})
+        self.assertNotIn("fetch_scope", acquisition)
         self.assertEqual(acquisition["timeout_seconds"], 15)
         self.assertEqual(acquisition["retry_count"], 2)
         self.assertEqual(acquisition["max_workers"], 20)

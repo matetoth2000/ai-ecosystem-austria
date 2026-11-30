@@ -5,7 +5,6 @@ ingestion:
   orbis_aurelia_input_path: data/raw/orbis_aurelia/INPUT_FILE_HERE.txt
 
 acquisition:
-  fetch_scope: discovered
   timeout_seconds: 15
   retry_count: 2
   max_workers: 20

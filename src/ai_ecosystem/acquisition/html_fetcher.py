@@ -207,6 +207,14 @@ def request_with_retries(
     raise last_error
 
 
+def require_discovered_fetch_scope(fetch_scope: str, source: str = "--fetch-scope") -> None:
+    if fetch_scope != "discovered":
+        raise ValueError(
+            f"{source} only accepts 'discovered'. Got {fetch_scope!r}. "
+            "Retained-only acquisition is no longer supported."
+        )
+
+
 def select_candidate_pages(
     connection: sqlite3.Connection,
     sample_id: str | None,
@@ -214,88 +222,65 @@ def select_candidate_pages(
     limit: int | None = None,
     deterministic_limit_order: bool = False,
 ) -> list[CandidatePage]:
-    if fetch_scope not in {"discovered", "retained"}:
-        raise ValueError("acquisition.fetch_scope must be either 'discovered' or 'retained'")
+    require_discovered_fetch_scope(fetch_scope)
 
     params: list[str | int] = []
-    table_alias = "cp" if fetch_scope == "retained" else "dp"
-    where_clauses = [f"{table_alias}.normalized_url IS NOT NULL"]
+    where_clauses = ["dp.normalized_url IS NOT NULL"]
     if sample_id:
         domains = get_sample_domains(connection, sample_id)
         if not domains:
             raise ValueError(f"No domains found for sample_id: {sample_id}")
         placeholders = ",".join("?" for _ in domains)
-        where_clauses.append(f"{table_alias}.domain IN ({placeholders})")
+        where_clauses.append(f"dp.domain IN ({placeholders})")
         params.extend(domains)
 
-    if fetch_scope == "retained":
-        order_by = (
-            "cp.domain, cp.normalized_url"
-            if deterministic_limit_order
-            else "cp.domain, cp.priority DESC, cp.url_depth, cp.normalized_url"
-        )
-        query = f"""
+    order_by = (
+        "domain, normalized_url"
+        if deterministic_limit_order
+        else "domain, priority DESC, url_depth, normalized_url"
+    )
+    query = f"""
+        WITH ranked_discovered AS (
             SELECT
+                dp.discovered_page_id,
                 cp.id AS candidate_page_id,
-                NULL AS discovered_page_id,
-                cp.domain,
-                cp.url,
-                cp.normalized_url,
-                cp.discovery_run_id,
-                cp.page_type_guess,
-                cp.priority
-            FROM candidate_pages AS cp
+                dp.domain,
+                dp.url,
+                dp.normalized_url,
+                dp.discovery_run_id,
+                dp.page_type_guess,
+                dp.priority,
+                dp.url_depth,
+                dp.discovery_method,
+                dp.retained_at_discovery,
+                ROW_NUMBER() OVER (
+                    PARTITION BY dp.domain, dp.normalized_url
+                    ORDER BY
+                        dp.retained_at_discovery DESC,
+                        CASE dp.discovery_method WHEN 'homepage' THEN 0 ELSE 1 END,
+                        dp.priority DESC,
+                        dp.discovered_page_id
+                ) AS row_number
+            FROM discovered_pages AS dp
+            LEFT JOIN candidate_pages AS cp
+              ON cp.domain = dp.domain
+             AND cp.normalized_url = dp.normalized_url
+             AND COALESCE(cp.discovery_run_id, '') = COALESCE(dp.discovery_run_id, '')
             WHERE {" AND ".join(where_clauses)}
-            ORDER BY {order_by}
-        """
-    else:
-        order_by = (
-            "domain, normalized_url"
-            if deterministic_limit_order
-            else "domain, priority DESC, url_depth, normalized_url"
         )
-        query = f"""
-            WITH ranked_discovered AS (
-                SELECT
-                    dp.discovered_page_id,
-                    cp.id AS candidate_page_id,
-                    dp.domain,
-                    dp.url,
-                    dp.normalized_url,
-                    dp.discovery_run_id,
-                    dp.page_type_guess,
-                    dp.priority,
-                    dp.url_depth,
-                    dp.discovery_method,
-                    dp.retained_at_discovery,
-                    ROW_NUMBER() OVER (
-                        PARTITION BY dp.domain, dp.normalized_url
-                        ORDER BY
-                            dp.retained_at_discovery DESC,
-                            CASE dp.discovery_method WHEN 'homepage' THEN 0 ELSE 1 END,
-                            dp.priority DESC,
-                            dp.discovered_page_id
-                    ) AS row_number
-                FROM discovered_pages AS dp
-                LEFT JOIN candidate_pages AS cp
-                  ON cp.domain = dp.domain
-                 AND cp.normalized_url = dp.normalized_url
-                 AND COALESCE(cp.discovery_run_id, '') = COALESCE(dp.discovery_run_id, '')
-                WHERE {" AND ".join(where_clauses)}
-            )
-            SELECT
-                candidate_page_id,
-                discovered_page_id,
-                domain,
-                url,
-                normalized_url,
-                discovery_run_id,
-                page_type_guess,
-                priority
-            FROM ranked_discovered
-            WHERE row_number = 1
-            ORDER BY {order_by}
-        """
+        SELECT
+            candidate_page_id,
+            discovered_page_id,
+            domain,
+            url,
+            normalized_url,
+            discovery_run_id,
+            page_type_guess,
+            priority
+        FROM ranked_discovered
+        WHERE row_number = 1
+        ORDER BY {order_by}
+    """
     if limit is not None:
         query += " LIMIT ?"
         params.append(limit)
@@ -715,13 +700,17 @@ def run_acquisition(
     force_refresh: bool = False,
     max_workers: int | None = None,
 ) -> str:
+    resolved_fetch_scope = "discovered" if fetch_scope is None else fetch_scope
+    require_discovered_fetch_scope(resolved_fetch_scope)
     project_root = find_project_root()
     config = load_config(project_root)
-    db_path = resolve_database_path(project_root, config)
     acquisition_config = config.get("acquisition", {})
+    require_discovered_fetch_scope(
+        acquisition_config.get("fetch_scope", "discovered"), "acquisition.fetch_scope"
+    )
+    db_path = resolve_database_path(project_root, config)
     discovery_config = config.get("discovery", {})
 
-    resolved_fetch_scope = fetch_scope or acquisition_config.get("fetch_scope", "discovered")
     timeout_seconds = int(acquisition_config.get("timeout_seconds", 15))
     retry_count = int(acquisition_config.get("retry_count", 2))
     worker_count = max(1, int(max_workers or acquisition_config.get("max_workers", 1)))
@@ -811,10 +800,10 @@ def run_acquisition(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Acquire raw HTML for candidate pages.")
+    parser = argparse.ArgumentParser(description="Acquire raw HTML for discovered URLs.")
     parser.add_argument("--sample-id", help="Optional registered sample_id to acquire.")
     parser.add_argument("--limit", type=int, help="Optional page limit for small pilots.")
-    parser.add_argument("--fetch-scope", choices=["discovered", "retained"], help="Candidate fetch scope.")
+    parser.add_argument("--fetch-scope", choices=["discovered"], help="Supported fetch scope.")
     parser.add_argument("--force-refresh", action="store_true", help="Re-fetch pages even if already stored.")
     parser.add_argument("--max-workers", type=int, help="Override acquisition.max_workers.")
     return parser.parse_args()

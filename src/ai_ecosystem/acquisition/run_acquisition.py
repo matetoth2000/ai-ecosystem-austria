@@ -1,4 +1,4 @@
-"""Run raw HTML acquisition for retained or discovered URLs."""
+"""Run raw HTML acquisition for discovered URLs."""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from ai_ecosystem.acquisition.html_fetcher import (
     generate_acquisition_run_id,
     insert_acquisition_run,
     measure_stage,
+    require_discovered_fetch_scope,
     select_candidate_pages,
     setup_acquisition_logger,
     upsert_scraped_page,
@@ -306,8 +307,12 @@ def run_acquisition(
     max_workers: int | None = None,
     project_root: Path | None = None,
 ) -> dict[str, object]:
+    require_discovered_fetch_scope(fetch_scope)
     project_root = project_root or find_project_root()
     config = load_config(project_root)
+    require_discovered_fetch_scope(
+        config.get("acquisition", {}).get("fetch_scope", "discovered"), "acquisition.fetch_scope"
+    )
     db_path = resolve_database_path(project_root, config)
     acquisition_config = load_acquisition_config(config, force_refresh=force_refresh, max_workers=max_workers)
     acquisition_run_id = generate_acquisition_run_id()
@@ -525,9 +530,9 @@ def run_acquisition(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run raw HTML acquisition for discovered or retained URLs.")
+    parser = argparse.ArgumentParser(description="Run raw HTML acquisition for discovered URLs.")
     parser.add_argument("--sample-id", help="Registered sample_id to acquire.")
-    parser.add_argument("--fetch-scope", choices=["discovered", "retained"], required=True)
+    parser.add_argument("--fetch-scope", choices=["discovered"], required=True)
     parser.add_argument("--max-pages", type=int, help="Deterministic page limit for smoke tests.")
     parser.add_argument("--force-refresh", action="store_true", help="Re-fetch pages even if stored HTML exists.")
     parser.add_argument("--max-workers", type=int, help="Override acquisition.max_workers.")

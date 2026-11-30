@@ -124,9 +124,10 @@ python -m ai_ecosystem.calibration.score_company_sample --sample-id your_sample_
 ```
 
 Acquisition uses `discovered_pages` as its URL inventory and imports essential
-fetch/storage helpers from `acquisition/html_fetcher.py`. The retained-candidate
-limit does not cap acquisition with `--fetch-scope discovered`. Existing successes
-are skipped by default. Extraction writes canonical `page.md`, `page.txt` and
+fetch/storage helpers from `acquisition/html_fetcher.py`. Both acquisition commands
+accept only `--fetch-scope discovered`, which includes eligible URLs beyond the
+retained-candidate limit. Existing successes are skipped by default.
+Extraction writes canonical `page.md`, `page.txt` and
 `metadata.json` packages under `data/extracted/pages/` plus database features/links.
 Its `--sample-id` selects a generic domain sample; `--sample` instead selects a
 legacy page-validation sample.

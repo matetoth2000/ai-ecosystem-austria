@@ -394,22 +394,6 @@ class HtmlFetcherTest(unittest.TestCase):
                 html_storage_path(project_root, "foo.com", "https://www.foo.com/"),
             )
 
-    def test_select_candidate_pages_uses_retained_scope_from_candidate_pages(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            project_root = Path(tmp_dir)
-            write_temp_config(project_root)
-            db_path = init_database(project_root)
-            with sqlite3.connect(db_path) as connection:
-                connection.row_factory = sqlite3.Row
-                candidate_page_id = insert_candidate(connection)
-                selected = select_candidate_pages(connection, None, "retained")
-
-            self.assertEqual(len(selected), 1)
-            self.assertEqual(selected[0].candidate_page_id, candidate_page_id)
-            self.assertIsNone(selected[0].discovered_page_id)
-            self.assertEqual(selected[0].page_type_guess, "homepage")
-            self.assertEqual(selected[0].priority, 8)
-
     def test_select_candidate_pages_uses_discovered_scope_and_deduplicates_methods(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_root = Path(tmp_dir)
@@ -439,8 +423,8 @@ class HtmlFetcherTest(unittest.TestCase):
                         'example.com',
                         'https://example.com',
                         'https://example.com',
-                        'homepage',
-                        'homepage',
+                        'sitemap',
+                        'products',
                         8,
                         0,
                         1,
@@ -466,13 +450,13 @@ class HtmlFetcherTest(unittest.TestCase):
                         'example.com',
                         'https://example.com',
                         'https://example.com',
-                        'sitemap',
-                        'products',
-                        6,
+                        'homepage',
+                        'homepage',
+                        10,
                         0,
                         0,
                         'duplicate',
-                        'run_scope'
+                        'other_run'
                     )
                     """
                 )
@@ -510,7 +494,7 @@ class HtmlFetcherTest(unittest.TestCase):
             by_url = {candidate.normalized_url: candidate for candidate in selected}
             self.assertEqual(by_url["https://example.com"].candidate_page_id, candidate_page_id)
             self.assertEqual(by_url["https://example.com"].discovered_page_id, retained_discovered_id)
-            self.assertEqual(by_url["https://example.com"].page_type_guess, "homepage")
+            self.assertEqual(by_url["https://example.com"].page_type_guess, "products")
             self.assertEqual(by_url["https://example.com/news"].candidate_page_id, None)
             self.assertEqual(by_url["https://example.com/news"].discovered_page_id, discarded_discovered_id)
             self.assertEqual(by_url["https://example.com/news"].page_type_guess, "news")
