@@ -358,13 +358,14 @@ class RunAcquisitionTest(unittest.TestCase):
                 url = "https://example.com/shared"
                 with sqlite3.connect(db) as conn:
                     insert_sample(conn, "trial", [domain])
-                    old_id = insert_discovered(conn, domain, url + "/?utm_source=old", url)
+                    old_id = insert_discovered(conn, domain, url + "/?utm_source=old", url, retained=1)
                     conn.execute("UPDATE discovered_pages SET discovery_run_id='old'")
-                    new_id = insert_discovered(conn, domain, url, url, retained=1)
-                    candidate_id = insert_candidate(conn, domain, url, url)
+                    new_id = insert_discovered(conn, domain, url, url, method="homepage")
+                    candidate_id = insert_candidate(conn, domain, url, url, discovery_run_id="old")
                     scrape_id = conn.execute(
-                        """INSERT INTO scraped_pages(discovered_page_id, domain, url, scrape_status, html_path)
-                           VALUES (?, ?, ?, ?, 'saved.html.gz')""", (old_id, domain, url + "/?utm_source=old", status)
+                        """INSERT INTO scraped_pages(candidate_page_id, discovered_page_id, domain, url, scrape_status, html_path)
+                           VALUES (?, ?, ?, ?, ?, 'saved.html.gz')""",
+                        (candidate_id, old_id, domain, url + "/?utm_source=old", status),
                     ).lastrowid
                 if file_present:
                     html_fetcher.save_compressed_html(root / "saved.html.gz", b"<html/>")
@@ -376,11 +377,11 @@ class RunAcquisitionTest(unittest.TestCase):
                     with sqlite3.connect(db) as conn:
                         self.assertEqual(conn.execute(
                             "SELECT scraped_page_id, discovered_page_id, candidate_page_id FROM scraped_pages"
-                        ).fetchall(), [(scrape_id, old_id, None)])
+                        ).fetchall(), [(scrape_id, old_id, candidate_id)])
                 else:
                     fetch.assert_called_once()
                     selected = fetch.call_args.args[0]
-                    self.assertEqual((selected.discovered_page_id, selected.candidate_page_id), (new_id, candidate_id))
+                    self.assertEqual((selected.discovered_page_id, selected.candidate_page_id), (new_id, None))
 
     def test_failures_are_recorded_and_logged(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

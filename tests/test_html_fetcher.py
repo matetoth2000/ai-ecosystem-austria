@@ -409,7 +409,7 @@ class HtmlFetcherTest(unittest.TestCase):
                     "UPDATE candidate_pages SET discovery_run_id = 'run_scope' WHERE id = ?",
                     (candidate_page_id,),
                 )
-                retained_discovered_id = connection.execute(
+                connection.execute(
                     """
                     INSERT INTO discovered_pages (
                         domain,
@@ -434,8 +434,8 @@ class HtmlFetcherTest(unittest.TestCase):
                         'run_scope'
                     )
                     """
-                ).lastrowid
-                connection.execute(
+                )
+                homepage_discovered_id = connection.execute(
                     """
                     INSERT INTO discovered_pages (
                         domain,
@@ -462,7 +462,7 @@ class HtmlFetcherTest(unittest.TestCase):
                         'other_run'
                     )
                     """
-                )
+                ).lastrowid
                 discarded_discovered_id = connection.execute(
                     """
                     INSERT INTO discovered_pages (
@@ -495,9 +495,9 @@ class HtmlFetcherTest(unittest.TestCase):
 
             self.assertEqual(len(selected), 2)
             by_url = {candidate.normalized_url: candidate for candidate in selected}
-            self.assertEqual(by_url["https://example.com"].candidate_page_id, candidate_page_id)
-            self.assertEqual(by_url["https://example.com"].discovered_page_id, retained_discovered_id)
-            self.assertEqual(by_url["https://example.com"].page_type_guess, "products")
+            self.assertIsNone(by_url["https://example.com"].candidate_page_id)
+            self.assertEqual(by_url["https://example.com"].discovered_page_id, homepage_discovered_id)
+            self.assertEqual(by_url["https://example.com"].page_type_guess, "homepage")
             self.assertEqual(by_url["https://example.com/news"].candidate_page_id, None)
             self.assertEqual(by_url["https://example.com/news"].discovered_page_id, discarded_discovered_id)
             self.assertEqual(by_url["https://example.com/news"].page_type_guess, "news")

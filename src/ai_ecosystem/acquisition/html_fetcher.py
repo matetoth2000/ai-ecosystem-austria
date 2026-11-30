@@ -256,7 +256,6 @@ def select_candidate_pages(
                 ROW_NUMBER() OVER (
                     PARTITION BY dp.domain, dp.normalized_url
                     ORDER BY
-                        dp.retained_at_discovery DESC,
                         CASE dp.discovery_method WHEN 'homepage' THEN 0 ELSE 1 END,
                         dp.priority DESC,
                         dp.discovered_page_id
