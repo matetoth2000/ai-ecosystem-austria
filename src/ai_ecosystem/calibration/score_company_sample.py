@@ -1,4 +1,4 @@
-"""Score registered sample companies with the two frozen company selectors."""
+"""Score registered sample companies with frozen company selectors."""
 from __future__ import annotations
 
 import argparse
@@ -22,7 +22,8 @@ from .company_tuning_contract import valid_checkpoint
 from .company_tuning_features import expanded_lexical
 
 
-MODELS = ('reference_logistic_size', 'cleaned_grounded_combined')
+SELECTED_MODEL = 'cleaned_grounded_combined'
+MODELS = ('reference_logistic_size', SELECTED_MODEL)
 DEFAULT_FROZEN = 'data/interim/calibration/company_model_experiments/company_ai_relevance_cleanup_v3/frozen'
 
 
@@ -109,7 +110,7 @@ def prepare_inputs(source, context, config, lexicon, scoring_config):
     return documents, numeric, lexical, states
 
 
-def score_sample(sample_id, output, *, database=None, root=None, frozen_directory=None):
+def score_sample(sample_id, output, *, database=None, root=None, frozen_directory=None, selected_only=False):
     started = time.monotonic()
     def progress(stage):
         print(f'[{time.monotonic() - started:.1f}s] {stage}', flush=True)
@@ -124,22 +125,24 @@ def score_sample(sample_id, output, *, database=None, root=None, frozen_director
     if not ids:
         raise ValueError(f'Sample has no company members: {sample_id}')
     progress(f'Sample resolved: {len(ids)} companies')
+    model_names = (SELECTED_MODEL,) if selected_only else MODELS
     bundles = {}
-    for name in MODELS:
+    for name in model_names:
         if valid_checkpoint(frozen/name) is None:
             raise ValueError(f'Incomplete frozen model: {name}')
         bundle = joblib.load(frozen/name/'model.joblib')
         if bundle.candidate != name:
             raise ValueError(f'Frozen candidate mismatch: {name}')
         bundles[name] = bundle
-    reference, challenger = (bundles[n] for n in MODELS)
-    if reference.provenance['identity_hash'] != challenger.provenance['identity_hash']:
+    context_bundle = bundles[model_names[0]]
+    challenger = bundles[SELECTED_MODEL]
+    if not selected_only and context_bundle.provenance['identity_hash'] != challenger.provenance['identity_hash']:
         raise ValueError('Models are from different freezes')
-    dataset = root/reference.provenance['config']['dataset_directory']
+    dataset = root/context_bundle.provenance['config']['dataset_directory']
     context, config, _ = read_context(dataset)
-    if config != reference.fitted['body'].config or config != challenger.fitted['body'].config:
+    if any(config != bundle.fitted['body'].config for bundle in bundles.values()):
         raise ValueError('Frozen model / dataset configuration mismatch')
-    progress('Frozen models and overlap context loaded')
+    progress('Frozen model and overlap context loaded' if selected_only else 'Frozen models and overlap context loaded')
     source = load_sources(database, root, config, company_ids=ids)
     progress(f'Source evidence loaded: {len(source["websites"])} websites, {len(source["pages"])} extracted pages')
     documents, numeric, lexical, states = prepare_inputs(
@@ -162,8 +165,11 @@ def main():
     parser.add_argument('--output', required=True, help='New CSV path; existing files are never overwritten')
     parser.add_argument('--database', help='Optional read-only source SQLite database')
     parser.add_argument('--frozen-directory', help='Frozen model directory (defaults to cleanup_v3/frozen)')
+    parser.add_argument('--selected-only', action='store_true',
+                        help=f'Score only {SELECTED_MODEL}; both frozen models are scored by default')
     args = parser.parse_args()
-    result = score_sample(args.sample_id, args.output, database=args.database, frozen_directory=args.frozen_directory)
+    result = score_sample(args.sample_id, args.output, database=args.database, frozen_directory=args.frozen_directory,
+                          selected_only=args.selected_only)
     print(f'Wrote {len(result)} companies to {args.output}; states: {result.state.value_counts().to_dict()}')
 
 

@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import sqlite3
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -21,7 +22,7 @@ from ai_ecosystem.calibration.company_modeling_common import file_hash
 from ai_ecosystem.calibration.company_modeling_sources import _domain_evidence, load_sources
 from ai_ecosystem.calibration.company_tuning_features import document_maps, expanded_lexical
 from ai_ecosystem.calibration.score_company_sample import (
-    MODELS, prepare_inputs, read_context, sample_company_ids, score_sample,
+    MODELS, SELECTED_MODEL, main, prepare_inputs, read_context, sample_company_ids, score_sample,
 )
 
 ROOT = dataset_tests.ROOT
@@ -196,6 +197,34 @@ class SampleScoringTests(unittest.TestCase):
         self.assertEqual(list(pd.read_csv(output).columns), list(result.columns))
         with self.assertRaises(FileExistsError):
             score_sample('selected', output, database=self.db, root=self.root, frozen_directory=frozen)
+
+        reference = MODELS[0]
+        (frozen/reference).rename(self.root/'private-reference')
+        selected_output = self.root/'selected-only.csv'
+        args = ['score_company_sample', '--sample-id', 'selected', '--selected-only',
+                '--database', str(self.db), '--frozen-directory', str(frozen), '--output', str(selected_output)]
+        with (patch.object(sys, 'argv', args),
+              patch('ai_ecosystem.calibration.score_company_sample.find_project_root', return_value=self.root),
+              contextlib.redirect_stdout(io.StringIO())):
+            main()
+        pd.testing.assert_frame_equal(pd.read_csv(selected_output), pd.read_csv(output).drop(columns=reference),
+                                      check_exact=True)
+        self.assertEqual(before, file_hash(self.db))
+
+        rejected = self.root/'rejected.csv'
+        opts = dict(database=self.db, root=self.root, frozen_directory=frozen)
+        with self.assertRaisesRegex(ValueError, f'Incomplete frozen model: {reference}'):
+            score_sample('selected', rejected, **opts)
+        table = self.data/'pages.parquet'
+        original_table = table.read_bytes()
+        table.write_bytes(original_table + b'corrupt')
+        with self.assertRaisesRegex(ValueError, 'Frozen overlap context hash mismatch: pages'):
+            score_sample('selected', rejected, selected_only=True, **opts)
+        model = frozen/SELECTED_MODEL/'model.joblib'
+        model.write_bytes(model.read_bytes() + b'corrupt')
+        with self.assertRaisesRegex(ValueError, 'Corrupt checkpoint: .*model.joblib'):
+            score_sample('selected', rejected, selected_only=True, **opts)
+        self.assertFalse(rejected.exists())
 
     def test_missing_file_fails_and_all_no_evidence_is_supported(self):
         context, config, _ = read_context(self.data)

@@ -51,7 +51,7 @@ research storage; Git alone does not include them:
 | Input | Required location/condition |
 |---|---|
 | Research database | `database.path` in [config/config.yaml](../config/config.yaml), normally `db/ai_ecosystem.sqlite`; initialized with imported firms, categorized domains and sample-registry tables. Preserve the existing database and transaction sidecars. |
-| Frozen models | `data/interim/calibration/company_model_experiments/company_ai_relevance_cleanup_v3/frozen/`, with both `reference_logistic_size/` and `cleaned_grounded_combined/`, their `model.joblib`, `complete.json` and files identified by each completion marker. Keep manifests and reload checks. |
+| Frozen models | Production uses `cleaned_grounded_combined/` under `data/interim/calibration/company_model_experiments/company_ai_relevance_cleanup_v3/frozen/`, including `model.joblib`, `complete.json` and all files listed in the completion marker. Keep both this bundle and `reference_logistic_size/` for private comparisons. |
 | Frozen scoring context | `data/interim/calibration/company_modeling_datasets/company_ai_relevance_v1/`: `manifest.json`, `config_snapshot.json`, `companies.parquet`, `company_websites.parquet`, `pages.parquet`, `contents.parquet`. The dataset location is embedded in model provenance and its hashes/configuration are checked. |
 | Additional pool-creation inputs | The same development dataset also needs `websites.parquet`; the builder checks the frozen inventory of exactly 649 development companies. Extension needs its saved pool frame and all referenced revision artifacts. |
 | Existing corpus | Preserve `data/raw/html/` and `data/extracted/pages/` files referenced by the database. Later steps add to these directories. New-company scoring does not require historical calibration labels/packages or a new scorer-v1/page-ranker pass. |
@@ -352,17 +352,19 @@ legacy `extraction_runs.sample_id` receives `--sample`, not this generic
 ## 7. Frozen company scoring
 
 ```bash
-python -m ai_ecosystem.calibration.score_company_sample --sample-id fresh_acquisition_trial_20261119_v1 --output data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_v1.csv
+python -m ai_ecosystem.calibration.score_company_sample --sample-id fresh_acquisition_trial_20261119_v1 --selected-only --output data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_selected_v1.csv
 ```
 
-This prepares the registered companies' current evidence and computes both frozen
-model scores without training or applying an exclusion cutoff.
+This computes the frozen `cleaned_grounded_combined` score from the registered
+companies' current evidence without training or applying an exclusion cutoff.
+Omit `--selected-only` for the dual-model comparison, which requires both bundles
+and also writes `reference_logistic_size`.
 
 **Expected output/completion:** elapsed-time messages report sample resolution,
-model/context loading, source loading, feature preparation and each model. Normal
+model/context loading, source loading, feature preparation and scoring. Normal
 completion prints `CSV written:` followed by `Wrote <N> companies ...; states:`.
 The CSV contains `bvd_id`, `state`, `reason`, `predictive_content_available`,
-`reference_logistic_size` and `cleaned_grounded_combined`. For a full registered
+and `cleaned_grounded_combined`. For a full registered
 100-company batch, expect 100 rows, with NO_EVIDENCE companies retained but their
 scores blank. Scores are decision values, not probabilities or KEEP/EXCLUDE
 labels. A missing required text file or invalid model/context hash causes an
@@ -372,9 +374,10 @@ error rather than silent scoring. Source SQLite is read-only for this stage.
 Rerunning recomputes the batch. Any existing output is refused, including a
 possibly partial CSV left by interruption during writing; file existence alone
 does not establish completion. Preserve/review an existing result and choose a
-new filename such as `fresh_acquisition_trial_20261119_v1_v2.csv` for a repeat.
+new filename such as `fresh_acquisition_trial_20261119_v1_selected_v2.csv` for a repeat.
 The program supports `--database` and `--frozen-directory` overrides, but relocating
 models does not independently relocate the dataset embedded in their provenance.
+The selected-only mode reads that location from `cleaned_grounded_combined`.
 
 ## 8. Cutoff selection and evidence preparation (offline)
 
@@ -388,7 +391,7 @@ the rounded `-0.102`, reclassify unscored companies as negative, or interpret th
 scenario name as a guaranteed $200 bill.
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 prepare --sample-id fresh_acquisition_trial_20261119_v1 --scores data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_v1.csv --spend-allowance-usd 2.00 --queue-allowance-tokens 1000000000
+python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 prepare --sample-id fresh_acquisition_trial_20261119_v1 --scores data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_selected_v1.csv --spend-allowance-usd 2.00 --queue-allowance-tokens 1000000000
 ```
 
 This verifies registered membership and score consistency, selects companies,
@@ -431,7 +434,10 @@ provider changes, retries and other account spending can change actual charges.
 The local spending check uses the sensitivity estimate; it is not a provider
 billing cap or a population spending guarantee.
 
-**Retry/overwrite:** an existing run directory is refused unless the same `prepare`
+**Retry/overwrite:** the score CSV's full bytes are part of preparation identity.
+Keep the original CSV for resuming a preparation. Switching from dual-model to
+selected-only scores requires a new preparation directory. An existing run
+directory is refused unless the same `prepare`
 command is repeated with `--resume`. This verifies the same sample, scores, policy,
 allowances, configuration and source evidence, reuses matching request checkpoints
 and completes compatible interrupted preparation. Source/identity changes or
@@ -443,7 +449,7 @@ remote work; use its existing state and per-file commands below.
 ## 9. Review the prepared run (offline dry-run)
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 dry-run
+python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 dry-run
 ```
 
 This validates frozen file/request identities and prints the submission summary
@@ -466,7 +472,7 @@ runs. A dry-run is not approval or a guarantee of provider capacity/billing.
 ## 10. Submit the prepared OpenAI Batch jobs (external, paid)
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 submit --confirm-paid
+python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 submit --confirm-paid
 ```
 
 This first prints the preflight summary, then checks remote jobs, uploads the
@@ -486,14 +492,14 @@ For a multi-file run interrupted after some files were submitted, check status,
 then submit only the still-unsubmitted file (use its actual filename):
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 submit --file batch_0002.jsonl --confirm-paid
+python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 submit --file batch_0002.jsonl --confirm-paid
 ```
 
 A timeout during Batch creation can have an ambiguous outcome. Do not resubmit or
 edit submission JSON manually; use reconciliation after checking the provider:
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 reconcile --file batch_0001.jsonl
+python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 reconcile --file batch_0001.jsonl
 ```
 
 This contacts OpenAI and binds a matching remote job. Only after independently
@@ -507,14 +513,16 @@ From a fresh terminal, change to your checkout and activate the environment
 you used for preparation. This example uses the Mac trial's checkout and
 `.venv`. If you installed the environment from step 1, activate
 `venv/repro/bin/activate` instead. Set `RUN_DIR` to your prepared run directory
-if it differs from the example. Status and ingestion use `OPENAI_API_KEY`
+if it differs from the example. The completed dual-model Mac trial is stored
+under `data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1/`.
+Status and ingestion use `OPENAI_API_KEY`
 from the environment or the checkout's ignored `.env`.
 
 ```bash
 cd "$HOME/TU_Data_Science_MSc/ai-ecosystem-austria"
 source .venv/bin/activate
 export TIKTOKEN_CACHE_DIR="$PWD/.cache/tiktoken"
-export RUN_DIR="$PWD/data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1"
+export RUN_DIR="$PWD/data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1"
 
 python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir "$RUN_DIR" status
 python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir "$RUN_DIR" ingest

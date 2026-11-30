@@ -122,7 +122,7 @@ python -m ai_ecosystem.discovery.import_sample --list
 python -m ai_ecosystem.discovery.homepage_discovery --sample-id your_sample_id
 python -m ai_ecosystem.acquisition.run_acquisition --sample-id your_sample_id --fetch-scope discovered
 python -m ai_ecosystem.extraction.run_extraction --sample-id your_sample_id
-python -m ai_ecosystem.calibration.score_company_sample --sample-id your_sample_id --output data/interim/calibration/company_scores/your_sample_id.csv
+python -m ai_ecosystem.calibration.score_company_sample --sample-id your_sample_id --selected-only --output data/interim/calibration/company_scores/your_sample_id.csv
 ```
 
 Acquisition uses `discovered_pages` as its URL inventory and imports essential
@@ -136,11 +136,13 @@ three-file format with `page.md` on refresh.
 Its `--sample-id` selects a generic domain sample; `--sample` instead selects a
 legacy page-validation sample.
 
-The scorer loads both frozen models without fitting and writes signed decision
-scores, evidence states and reasons. Scores are not probabilities or final
-KEEP/EXCLUDE decisions; NO_EVIDENCE remains unscored. Explicit company membership
-is preferred; legacy domain samples expand to associated companies. Missing
-required text fails explicitly, and existing score outputs are never overwritten.
+`--selected-only` loads `cleaned_grounded_combined` without fitting and writes
+its signed decision scores, evidence states and reasons. Omit the flag for a
+dual-model comparison that also scores `reference_logistic_size`. Scores are not
+probabilities or final KEEP/EXCLUDE decisions. NO_EVIDENCE remains unscored.
+Explicit company membership is preferred. Legacy domain samples expand to
+associated companies. Missing required text fails explicitly, and existing score
+outputs are never overwritten.
 New-company inference needs no historical LLM labels/packages, scorer-v1 pass or
 learned page-ranker pass, but still requires the frozen overlap-context dataset.
 
@@ -214,7 +216,7 @@ authorized research storage; ORBIS/Aurelia access is restricted.
 | `data/raw/orbis_aurelia/`, `data/raw/html/` | Licensed source records and acquired gzip HTML. |
 | `db/ai_ecosystem.sqlite` and any transaction sidecars | Membership, company/page IDs, source paths, extraction metadata and run/results history. |
 | `data/extracted/pages/` | Canonical evidence files referenced by SQLite. |
-| `data/interim/calibration/company_model_experiments/company_ai_relevance_cleanup_v3/frozen/` | Both `reference_logistic_size` and `cleaned_grounded_combined` bundles, manifests, completion hashes and reload checks. |
+| `data/interim/calibration/company_model_experiments/company_ai_relevance_cleanup_v3/frozen/` | Production uses the `cleaned_grounded_combined` bundle and its completion files. Keep both that bundle and `reference_logistic_size`, with their manifests and reload checks, for research comparisons. |
 | `data/interim/calibration/company_modeling_datasets/company_ai_relevance_v1/` | Inference reads `companies.parquet`, `company_websites.parquet`, `pages.parquet`, `contents.parquet`, `manifest.json` and `config_snapshot.json`. Other tables preserve development/reproduction evidence. The dataset path is embedded in model provenance. |
 | Remaining `data/interim/` and `logs/` | Samples, experiment caches/parent contracts, snapshots, scores, packages, Batch requests/responses, overlap/failure reviews, cost reports and provenance. Later pilots reference v3 packages; final validation preparation depends on its predecessor. |
 
