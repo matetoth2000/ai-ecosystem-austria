@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from ai_ecosystem.db.init_db import init_database
-from ai_ecosystem.scoring.evaluate_scoring import evaluate_scoring, select_top_pages
+from research.lexical_page_scoring.evaluate_scoring import evaluate_scoring, select_top_pages
 
 
 def write_config(project_root: Path) -> None:

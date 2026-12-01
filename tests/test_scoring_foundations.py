@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from ai_ecosystem.db.init_db import init_database
-from ai_ecosystem.scoring.config import (
+from research.lexical_page_scoring.config import (
     REQUIRED_DIMENSIONS,
     load_knowledge_bases,
     load_scoring_profile,

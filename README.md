@@ -194,14 +194,14 @@ final deployment policy.
 
 ## Repository map and preservation boundaries
 
-Module paths in this table are under `src/ai_ecosystem/`; shared experiment
-filenames are all within `calibration/`. Tests, notebooks and documentation paths
-are relative to the repository root.
+Python module paths in this table are under `src/ai_ecosystem/` unless prefixed
+with `research/`. Paths to research, tests, notebooks and documentation are
+relative to the repository root.
 
 | Area | Contents and role |
 |---|---|
 | Active pipeline | `db/`, `ingestion/`, `discovery/`, `acquisition/`, `extraction/`; `calibration/score_company_sample.py`, `calibration/run_company_profile_batch.py` and reused packaging/Batch helpers. |
-| Historical experiment runners | `scoring/` lexical baseline/evaluation; `validation/` retention studies; `calibration/run_company_calibration.py`, `run_page_annotation.py`, `run_page_model_experiments.py`, `run_page_model_improvements.py`, `run_locked_retrieval_evaluation.py`, and `run_company_model_{experiments,tuning,cleanup}.py`. Their configs/results retain research provenance. |
+| Historical experiment runners | `research/lexical_page_scoring/` page-level lexical baseline and evaluation; `validation/` retention studies; `calibration/run_company_calibration.py`, `run_page_annotation.py`, `run_page_model_experiments.py`, `run_page_model_improvements.py`, `run_locked_retrieval_evaluation.py`, and `run_company_model_{experiments,tuning,cleanup}.py`. Their configs/results retain research provenance. |
 | Shared experiment code required by frozen inference | `calibration/company_modeling_{common,sources,features,groups,preprocessing}.py`, `company_experiment_features.py`, `company_tuning_{features,contract}.py`, `company_cleanup_features.py`, `attribution_features.py`, `grounding.py`, and `build_company_evidence_packages.py`. Imports and serialized project classes make moving/renaming these risky. |
 | Committed contracts/configuration | Repository `config/` and `calibration/prompts/`, including every versioned prompt/schema. Identical schema bytes do not make contract-specific filenames interchangeable. |
 | Tests and notebooks | `tests/`; `notebooks/00_orbis_aurelia_import_inspection.ipynb` and `06_company_calibration_analysis.ipynb`. |

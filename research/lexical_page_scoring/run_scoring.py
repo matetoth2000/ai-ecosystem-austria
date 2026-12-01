@@ -19,12 +19,12 @@ from typing import Any
 
 from ai_ecosystem.db.init_db import find_project_root, init_database, load_config, resolve_database_path
 from ai_ecosystem.discovery.discovery_utils import sample_exists
-from ai_ecosystem.scoring.config import (
+from .config import (
     KnowledgeBaseConfig,
     ScoringProfileConfig,
     validate_scoring_foundation,
 )
-from ai_ecosystem.scoring.engine import ContentScorer, DimensionScoringResult, MatchContribution, PageScoringInput
+from .engine import ContentScorer, DimensionScoringResult, MatchContribution, PageScoringInput
 
 
 @dataclass(frozen=True)

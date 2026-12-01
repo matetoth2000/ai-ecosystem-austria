@@ -15,7 +15,7 @@ import math
 import re
 from typing import Any, Iterable, Sequence
 
-from ai_ecosystem.scoring.config import KnowledgeBaseConfig, ScoringProfileConfig
+from .config import KnowledgeBaseConfig, ScoringProfileConfig
 
 
 FIELD_NAMES = (

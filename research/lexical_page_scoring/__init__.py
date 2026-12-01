@@ -1,6 +1,6 @@
 """Content scoring configuration and single-page scoring utilities."""
 
-from ai_ecosystem.scoring.engine import (
+from .engine import (
     ContentScorer,
     DimensionScoringResult,
     MatchContribution,

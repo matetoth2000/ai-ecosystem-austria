@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 import unittest
 
-from ai_ecosystem.scoring.config import KnowledgeBaseConfig, REQUIRED_DIMENSIONS, ScoringProfileConfig
-from ai_ecosystem.scoring.engine import ContentScorer, PageScoringInput
+from research.lexical_page_scoring.config import KnowledgeBaseConfig, REQUIRED_DIMENSIONS, ScoringProfileConfig
+from research.lexical_page_scoring.engine import ContentScorer, PageScoringInput
 
 
 def make_profile(

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ai_ecosystem.db.init_db import find_project_root, load_config, resolve_database_path, resolve_project_path
-from ai_ecosystem.scoring.config import REQUIRED_DIMENSIONS, load_scoring_profile
+from .config import REQUIRED_DIMENSIONS, load_scoring_profile
 
 
 PAGE_CATEGORIES = (

@@ -325,8 +325,9 @@ from Markdown in memory for the batch's domains.
 version, selected/processed/skipped/successful/failed counts and runtime. Evidence
 is stored at `data/extracted/pages/<shard>/<scraped_page_id>/`. New pages write
 `page.txt` and `metadata.json` with a null Markdown path and filename. Existing
-Markdown-backed pages keep the three-file format, including `page.md`. The legacy
-lexical page scorer and page annotation runner require Markdown-backed inputs.
+Markdown-backed pages keep the three-file format, including `page.md`. The
+[historical lexical page scorer](#historical-lexical-page-scoring) and page
+annotation runner require Markdown-backed inputs.
 Frozen company scoring and company profile preparation use the two-file format as
 well as the legacy format. SQLite records `extracted_pages`, `page_features`,
 `page_links` and `extraction_runs`. Failed or deferred acquisition leaves fewer
@@ -580,3 +581,20 @@ sample-based entry point above for this trial; do not resubmit the old validatio
 jobs. No trial is started merely by adding this guide. Population acquisition
 scale, current account capacity, spend settings and the scientific interpretation
 of the outputs still require deliberate review.
+
+## Historical lexical page scoring
+
+Run these research commands from the repository root with the project
+environment active. The modules live in `research/lexical_page_scoring/`,
+outside the installed production package. The scorer uses legacy
+Markdown-backed evidence and writes page-level scores to the configured
+database. Replace the sample and run IDs below with your research IDs.
+
+```bash
+python -m research.lexical_page_scoring.run_scoring --sample-id YOUR_DOMAIN_SAMPLE_ID
+python -m research.lexical_page_scoring.evaluate_scoring --scoring-run-id YOUR_SCORING_RUN_ID
+python -m research.lexical_page_scoring.run_llm_evaluation --evaluation-dir data/interim/scoring_evaluation/YOUR_SCORING_RUN_ID
+```
+
+The second command builds a local review package. The third sends its pages
+to the OpenAI API and can incur charges.

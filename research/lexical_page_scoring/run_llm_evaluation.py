@@ -640,7 +640,7 @@ Automatically evaluate high-scoring page review files with the OpenAI Responses 
 
 ### Implementation Summary
 
-Added `python -m ai_ecosystem.scoring.run_llm_evaluation`, which reads a scoring evaluation package, evaluates each page Markdown file with strict JSON output, supports resumable execution, and writes page-level plus aggregate Markdown/JSON reports.
+Added `python -m research.lexical_page_scoring.run_llm_evaluation`, which reads a scoring evaluation package, evaluates each page Markdown file with strict JSON output, supports resumable execution, and writes page-level plus aggregate Markdown/JSON reports.
 
 ### Key Findings
 
