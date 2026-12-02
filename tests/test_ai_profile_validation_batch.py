@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ai_ecosystem.calibration import run_ai_profile_validation_batch as runner
+from ai_ecosystem.calibration import company_profile_batch_engine as runner
 
 
 class FakeBatches:

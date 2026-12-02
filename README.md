@@ -167,9 +167,9 @@ allocation uses the same unverified local proxy as the saved bulk study; output
 is limited to 8k tokens. No selection/holdout split or overlap-review decision
 table is required. Missing scores/evidence and failed responses stay unlabelled.
 
-The following runners retain their historical pilot/validation scope:
+Run the historical pilot and validation modules from the checkout root.
 
-| Entry point (`python -m ai_ecosystem.calibration.…`) | Scope |
+| Entry point (`python -m research.profile_validation.…`) | Scope |
 |---|---|
 | `run_company_ai_profile_pilot` | Fixed pilot preparation/reruns, ordinary `run`/`resume`, offline revalidation and reports. Default artifact directory is the historical v3 product-priority pilot, not the latest contract; select prepared artifacts explicitly with `--directory`. |
 | `compare_ai_profile_budgets` | Saved independent-pool evidence-budget study. |
@@ -181,8 +181,8 @@ The following runners retain their historical pilot/validation scope:
 These offline inspections require preserved local artifacts:
 
 ```bash
-python -m ai_ecosystem.calibration.run_ai_profile_validation_batch --run-dir data/interim/calibration/ai_profile_validation_batch_v2_final dry-run
-python -m ai_ecosystem.calibration.run_ai_profile_validation_batch --run-dir data/interim/calibration/ai_profile_validation_batch_v2_final report
+python -m research.profile_validation.run_ai_profile_validation_batch --run-dir data/interim/calibration/ai_profile_validation_batch_v2_final dry-run
+python -m research.profile_validation.run_ai_profile_validation_batch --run-dir data/interim/calibration/ai_profile_validation_batch_v2_final report
 ```
 
 The adapter's `submit --confirm-paid`, `status`, `ingest` and `reconcile` commands
@@ -201,11 +201,23 @@ relative to the repository root.
 | Area | Contents and role |
 |---|---|
 | Active pipeline | `db/`, `ingestion/`, `discovery/`, `acquisition/`, `extraction/`; `calibration/score_company_sample.py`, `calibration/run_company_profile_batch.py` and reused packaging/Batch helpers. |
-| Historical experiment runners | `research/lexical_page_scoring/` page-level lexical baseline and evaluation; `validation/` retention studies; `calibration/run_company_calibration.py`, `run_page_annotation.py`, `run_page_model_experiments.py`, `run_page_model_improvements.py`, `run_locked_retrieval_evaluation.py`, and `run_company_model_{experiments,tuning,cleanup}.py`. Their configs/results retain research provenance. |
-| Shared experiment code required by frozen inference | `calibration/company_modeling_{common,sources,features,groups,preprocessing}.py`, `company_experiment_features.py`, `company_tuning_{features,contract}.py`, `company_cleanup_features.py`, `attribution_features.py`, `grounding.py`, and `build_company_evidence_packages.py`. Imports and serialized project classes make moving/renaming these risky. |
+| Preserved research workflows | `research/lexical_page_scoring/`, `research/page_annotation_and_retrieval/`, `research/retention_validation/`, `research/company_model_studies/` (company evidence and calibration labels), and `research/profile_validation/` (pilots, Batch validation and holdout analysis). |
+| Source-hashed company studies | `calibration/build_company_modeling_dataset.py` and `calibration/run_company_model_{experiments,tuning,cleanup}.py` record their own source or neighboring implementations in saved manifests. Keep those sources together for reproduction. |
+| Shared experiment code required by frozen inference | `calibration/company_modeling_{common,sources,features,groups,preprocessing}.py`, `company_experiment_features.py`, `company_tuning_{features,contract}.py`, `company_cleanup_features.py`, `attribution_features.py`, `grounding.py`, and `company_evidence_selection.py`. Imports and serialized project classes make moving/renaming these risky. |
 | Committed contracts/configuration | Repository `config/` and `calibration/prompts/`, including every versioned prompt/schema. Identical schema bytes do not make contract-specific filenames interchangeable. |
 | Tests and notebooks | `tests/`; `notebooks/00_orbis_aurelia_import_inspection.ipynb` and `06_company_calibration_analysis.ipynb`. |
 | Detailed documentation | [Calibration methodology](docs/calibration_methodology.md), [historical readiness checkpoint and scoring handoff](docs/independent_validation_readiness.md), [project status](docs/project_status.md), `project_logs/` and knowledge-base design reports in `docs/`. Dated recommendations describe their historical checkpoints. |
+
+From the checkout root, these commands show options for the preserved studies.
+The [research source map](research/README.md) identifies the consumers of study
+code and contracts kept under `src/`.
+
+```bash
+python -m research.page_annotation_and_retrieval.run_page_annotation --help
+python -m research.page_annotation_and_retrieval.run_locked_retrieval_evaluation --help
+python -m research.retention_validation.analyze_retention_validation --help
+python -m research.company_model_studies.run_company_calibration --help
+```
 
 The following **local inputs/artifacts are absent from Git**. A public checkout
 alone cannot score companies or reproduce saved results. Obtain inputs through

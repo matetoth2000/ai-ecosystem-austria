@@ -26,8 +26,8 @@ from sklearn.metrics import f1_score, precision_recall_fscore_support
 from sklearn.model_selection import GroupKFold
 
 from ai_ecosystem.calibration.attribution_features import build_relational_features
-from ai_ecosystem.calibration.page_annotation_contract import FACETS, NOISE_FLAGS
-from ai_ecosystem.calibration.run_page_model_experiments import (
+from research.page_annotation_and_retrieval.page_annotation_contract import FACETS, NOISE_FLAGS
+from research.page_annotation_and_retrieval.run_page_model_experiments import (
     ATTRIBUTION_VALUES,
     KEY_COLUMNS,
     ExperimentConfig,

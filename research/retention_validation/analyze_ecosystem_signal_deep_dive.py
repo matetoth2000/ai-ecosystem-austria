@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 
 from ai_ecosystem.db.init_db import find_project_root, load_config, resolve_database_path
-from ai_ecosystem.validation.analyze_retention_validation import (
+from research.retention_validation.analyze_retention_validation import (
     CAP_PRESSURE_DOMAINS,
     EVIDENCE_RANK,
     avg,

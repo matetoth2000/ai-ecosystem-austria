@@ -5,16 +5,17 @@ import argparse
 import hashlib
 import json
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from ai_ecosystem.db.init_db import find_project_root
 from ai_ecosystem.validation.config import load_openai_api_key
-from .company_ai_profile_contract import (QUOTE_VALIDATION_VERSION, canonical, derive_label, digest,
-                                          prompt_and_schema, quote_match_status, request_body, validate_profile)
-from .company_ai_profile_packages import DEFAULT_OUTPUT, LEGACY_CONFIG, load_config, prepare, tokens_upper_bound
-from .company_ai_profile_tokens import (count_payload, local_tokens, non_evidence_breakdown,
+from ai_ecosystem.calibration.company_ai_profile_contract import (QUOTE_VALIDATION_VERSION, canonical, derive_label, digest,
+                                          prompt_and_schema, quote_match_status, request_body)
+from ai_ecosystem.calibration.company_ai_profile_responses import now, parse_response
+from ai_ecosystem.calibration.company_ai_profile_packages import load_config, tokens_upper_bound
+from .pilot_packages import DEFAULT_OUTPUT, LEGACY_CONFIG, prepare
+from ai_ecosystem.calibration.company_ai_profile_tokens import (count_payload, local_tokens, non_evidence_breakdown,
                                          reservation_usd, token_breakdown)
 
 
@@ -38,10 +39,6 @@ def package_for(directory: Path, company_id: str) -> dict:
     if hashlib.sha256(raw).hexdigest() != source["package_sha256"][company_id]:
         raise ValueError(f"Frozen source package changed: {company_id}")
     return json.loads(raw)
-
-
-def now() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def save_json(path: Path, value: Any) -> None:
@@ -179,47 +176,6 @@ def export_batch(root: Path, directory: Path, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("".join(canonical(line) + "\n" for line in lines), encoding="utf-8")
     print(f"Exported {len(lines)} requests to {output}; no upload or submission occurred")
-
-
-def extract_text(raw: dict) -> tuple[str, bool]:
-    parts = []
-    refused = False
-    for output in raw.get("output", []) or []:
-        for content in output.get("content", []) or []:
-            if content.get("type") == "refusal" or content.get("refusal"):
-                refused = True
-            if content.get("type") == "output_text":
-                parts.append(content.get("text", ""))
-    return "".join(parts), refused
-
-
-def parse_response(raw: dict, package: dict, schema: dict, *,
-                   contract_id: str = "company_ai_profile_v1",
-                   mapping_version: str = "company_ai_profile_mapping_v1") -> dict:
-    usage = raw.get("usage") or {}
-    base = {"response_id": raw.get("id"), "returned_model": raw.get("model"), "usage": usage,
-            "completed_at": now(), "raw_status": raw.get("status")}
-    if raw.get("status") != "completed":
-        return {**base, "status": "incomplete_output", "detail": raw.get("incomplete_details"), "profile": None,
-                "derived": derive_label(None, status="incomplete_output", mapping_version=mapping_version)}
-    text, refused = extract_text(raw)
-    if refused:
-        return {**base, "status": "refusal", "profile": None, "derived": derive_label(None, status="refusal", mapping_version=mapping_version)}
-    try:
-        profile = json.loads(text)
-    except (ValueError, TypeError) as exc:
-        return {**base, "status": "invalid_schema", "detail": str(exc), "profile": None,
-                "derived": derive_label(None, status="invalid_schema", mapping_version=mapping_version)}
-    try:
-        profile = validate_profile(profile, package, schema, contract_id=contract_id)
-    except ValueError as exc:
-        detail = str(exc)
-        status = "invalid_schema" if detail.startswith("invalid_schema") else (
-            "failed_exact_quote" if detail.startswith("ungrounded_quote") else "invalid_references_or_contract")
-        return {**base, "status": status, "detail": detail, "profile": profile,
-                "derived": derive_label(None, status=status, mapping_version=mapping_version)}
-    return {**base, "status": "valid", "profile": profile,
-            "derived": derive_label(profile, mapping_version=mapping_version)}
 
 
 def prepare_rerun(root: Path, source_directory: Path, directory: Path, *,

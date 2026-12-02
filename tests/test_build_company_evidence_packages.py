@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ai_ecosystem.calibration.build_company_evidence_packages import (
+from research.company_model_studies.build_company_evidence_packages import (
     build_company_evidence_packages,
     calibration_page_sort_key,
     estimate_tokens,

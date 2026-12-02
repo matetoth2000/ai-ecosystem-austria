@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ai_ecosystem.calibration.page_annotation_contract import FACETS, NOISE_FLAGS
-from ai_ecosystem.calibration.run_page_model_experiments import (
+from research.page_annotation_and_retrieval.page_annotation_contract import FACETS, NOISE_FLAGS
+from research.page_annotation_and_retrieval.run_page_model_experiments import (
     ExperimentConfig,
     grouped_ranking_metrics,
     load_experiment_data,

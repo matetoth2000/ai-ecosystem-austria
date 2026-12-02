@@ -24,7 +24,7 @@ from ai_ecosystem.db.init_db import (
     resolve_database_path,
     resolve_project_path,
 )
-from ai_ecosystem.validation.build_validation_sample import resolve_html_path
+from research.retention_validation.build_validation_sample import resolve_html_path
 from ai_ecosystem.validation.config import load_validation_config
 
 

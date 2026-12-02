@@ -6,14 +6,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ai_ecosystem.calibration.analyze_page_annotation_quality import (
+from research.page_annotation_and_retrieval.analyze_page_annotation_quality import (
     analyze_annotation_quality,
     ground_annotation_phrases,
     hidden_repeat_metrics,
     logical_consistency,
     quadratic_weighted_kappa,
 )
-from ai_ecosystem.calibration.page_annotation_contract import FACETS, NOISE_FLAGS, canonical_json
+from research.page_annotation_and_retrieval.page_annotation_contract import FACETS, NOISE_FLAGS, canonical_json
 
 
 def make_annotation(

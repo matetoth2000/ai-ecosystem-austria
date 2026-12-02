@@ -16,7 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from ai_ecosystem.calibration.compare_ai_profile_budgets import batch_cost
+from research.profile_validation.compare_ai_profile_budgets import batch_cost
 
 
 RUN = Path("data/interim/calibration/ai_profile_validation_batch_v2_final")

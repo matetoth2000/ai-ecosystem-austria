@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ai_ecosystem.calibration.run_company_calibration import (
+from research.company_model_studies.run_company_calibration import (
     load_prompt,
     run_company_calibration,
     validate_model_output,

@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ai_ecosystem.db.init_db import init_database
-from ai_ecosystem.validation.run_retention_validation import (
+from research.retention_validation.run_retention_validation import (
     output_schema,
     response_format,
     run_retention_validation,

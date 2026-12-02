@@ -16,11 +16,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Iterable
 
-from ai_ecosystem.calibration.build_company_evidence_packages import render_blind_markdown, validate_blind_payload
-from ai_ecosystem.calibration.config import CalibrationConfig, load_calibration_config
+from research.company_model_studies.build_company_evidence_packages import render_blind_markdown, validate_blind_payload
+from research.company_model_studies.config import CalibrationConfig, load_calibration_config
 from ai_ecosystem.db.init_db import find_project_root, init_database, load_config, resolve_database_path, resolve_project_path
 from ai_ecosystem.validation.config import load_openai_api_key
-from ai_ecosystem.validation.run_retention_validation import create_openai_client, get_output_text
+from research.retention_validation.run_retention_validation import create_openai_client, get_output_text
 
 
 LABELS = ("KEEP", "UNKNOWN", "EXCLUDE")

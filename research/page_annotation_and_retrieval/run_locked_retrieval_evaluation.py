@@ -24,8 +24,8 @@ import scipy.sparse as sp
 import yaml
 
 from ai_ecosystem.calibration.attribution_features import build_relational_features, normalize_lexical
-from ai_ecosystem.calibration.build_company_evidence_packages import estimate_tokens
-from ai_ecosystem.calibration.build_page_training_dataset import (
+from research.company_model_studies.build_company_evidence_packages import estimate_tokens
+from research.page_annotation_and_retrieval.build_page_training_dataset import (
     _content_features,
     _language_features,
     _link_features,
@@ -34,14 +34,14 @@ from ai_ecosystem.calibration.build_page_training_dataset import (
     load_database_rows,
     parse_json,
 )
-from ai_ecosystem.calibration.page_annotation_contract import ATTRIBUTIONS, FACETS, NOISE_FLAGS
-from ai_ecosystem.calibration.run_page_model_experiments import (
+from research.page_annotation_and_retrieval.page_annotation_contract import ATTRIBUTIONS, FACETS, NOISE_FLAGS
+from research.page_annotation_and_retrieval.run_page_model_experiments import (
     KEY_COLUMNS,
     load_experiment_config,
     predict_model,
     transform_text,
 )
-from ai_ecosystem.calibration.run_page_model_improvements import (
+from research.page_annotation_and_retrieval.run_page_model_improvements import (
     _aligned_probabilities,
     apply_probability_multipliers,
     focal_confidence,

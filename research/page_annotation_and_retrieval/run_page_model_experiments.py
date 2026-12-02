@@ -43,7 +43,7 @@ from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from ai_ecosystem.calibration.page_annotation_contract import FACETS, NOISE_FLAGS
+from research.page_annotation_and_retrieval.page_annotation_contract import FACETS, NOISE_FLAGS
 from ai_ecosystem.db.init_db import find_project_root
 
 

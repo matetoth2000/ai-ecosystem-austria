@@ -20,7 +20,7 @@ from statistics import median
 from typing import Any, Iterable, Iterator
 from urllib.parse import unquote, urlsplit
 
-from ai_ecosystem.calibration.annotation_sample_config import (
+from research.page_annotation_and_retrieval.annotation_sample_config import (
     LABELS,
     AnnotationSampleConfig,
     CalibrationSource,

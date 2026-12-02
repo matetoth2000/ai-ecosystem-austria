@@ -13,32 +13,21 @@ from ai_ecosystem.calibration.company_ai_profile_contract import (
     canonical, derive_label, digest, prompt_and_schema, quote_match_status, request_body, validate_profile,
 )
 from ai_ecosystem.calibration.company_ai_profile_packages import (
-    DEFAULT_OUTPUT, _visible, ai_profile_page_sort_key, allocate_profile_candidates,
-    choose_companies, enforce_exact_evidence_budget, is_product_service_solution_url,
+    _visible, ai_profile_page_sort_key, allocate_profile_candidates,
+    is_product_service_solution_url,
     load_config, package_company, prepare_profile_candidates, tokens_upper_bound, utility_reason,
 )
-from ai_ecosystem.calibration.build_company_evidence_packages import calibration_page_sort_key
+from research.profile_validation.pilot_packages import DEFAULT_OUTPUT, choose_companies, enforce_exact_evidence_budget
+from ai_ecosystem.calibration.company_evidence_selection import calibration_page_sort_key
 from ai_ecosystem.calibration.company_ai_profile_tokens import (
     count_payload, local_tokens, non_evidence_breakdown, token_breakdown,
 )
-from ai_ecosystem.calibration.run_company_ai_profile_pilot import (
+from research.profile_validation.run_company_ai_profile_pilot import (
     actual_cost, body_for, dry_run, export_batch, load_prepared, package_for, parse_response,
     prepare_rerun, quote_diagnostic, report, revalidate_saved, reservation, run, save_json,
 )
 from ai_ecosystem.db.init_db import find_project_root
-
-
-def assessment(value, basis="none", status="not_applicable", evidence_ids=None):
-    return {"value": value, "confidence": 3, "basis": basis, "status": status,
-            "evidence_ids": evidence_ids or [], "reason": "fixture"}
-
-
-def profile(active=False, adjacent=False, attributed=True, adequacy="sufficient"):
-    return {"ai_active": assessment(active), "ai_adjacent": assessment(adjacent),
-            "attribution": {"value": attributed, "confidence": 3, "evidence_ids": [], "reason": "fixture"},
-            "evidence_adequacy": {"value": adequacy, "confidence": 3, "reason": "fixture"},
-            "ai_summary": "", "roles": [], "technologies": [], "entities": [], "relationships": [],
-            "evidence": [], "unmapped_findings": []}
+from company_profile_fixtures import assessment, profile, response
 
 
 def package():
@@ -61,13 +50,6 @@ def config():
 
 def evidence():
     return {"id": "q1", "page_id": "1", "quote": "Example GmbH develops AI software."}
-
-
-def response(value, status="completed"):
-    return {"id": "resp_fixture", "model": "gpt-6-luna", "status": status,
-            "output": [{"content": [{"type": "output_text", "text": json.dumps(value)}]}],
-            "usage": {"input_tokens": 100, "output_tokens": 50, "input_tokens_details": {"cached_tokens": 10},
-                      "output_tokens_details": {"reasoning_tokens": 20}}}
 
 
 class ContractTests(unittest.TestCase):
@@ -603,9 +585,9 @@ class ResumeTests(unittest.TestCase):
                                     "mapping_version": "company_ai_profile_mapping_v1"},
                         prompt, schema, manifest, [{"company_id": "AT1", "request_hash": "request1"}])
             output = directory / "revalidation" / "quote_edge_whitespace_v2"
-            with patch("ai_ecosystem.calibration.run_company_ai_profile_pilot.load_prepared",
+            with patch("research.profile_validation.run_company_ai_profile_pilot.load_prepared",
                        return_value=prepared), patch(
-                       "ai_ecosystem.calibration.run_company_ai_profile_pilot.package_for", return_value=pkg):
+                       "research.profile_validation.run_company_ai_profile_pilot.package_for", return_value=pkg):
                 summary = revalidate_saved(directory, directory, output)
                 self.assertEqual(summary["results"][0]["status"], "valid")
                 self.assertEqual(summary["results"][0]["label"], "KEEP")
@@ -659,7 +641,7 @@ class ResumeTests(unittest.TestCase):
             client = Mock()
             client.responses.input_tokens.count.side_effect = lambda **kwargs: SimpleNamespace(input_tokens=1000)
             selected = ["AT8", "AT1", "AT5", "AT3"]
-            with patch("ai_ecosystem.calibration.run_company_ai_profile_pilot.load_config",
+            with patch("research.profile_validation.run_company_ai_profile_pilot.load_config",
                        side_effect=lambda _root, path: new_cfg if path.name == "company_ai_profile_pilot_v5.yaml" else old_cfg):
                 summary = prepare_rerun(root, source, target, contract_id="company_ai_profile_v4",
                                         company_ids=selected, token_client=client)
@@ -711,7 +693,7 @@ class ResumeTests(unittest.TestCase):
                 len(kwargs["input"][1]["content"]) // 5 + (20 if "text" in kwargs else 0))
             def cfg_for(_root, path):
                 return new_cfg if path.name == "company_ai_profile_pilot_v4.yaml" else old_cfg
-            with patch("ai_ecosystem.calibration.run_company_ai_profile_pilot.load_config", side_effect=cfg_for):
+            with patch("research.profile_validation.run_company_ai_profile_pilot.load_config", side_effect=cfg_for):
                 summary = prepare_rerun(root, source, target,
                                         contract_id="company_ai_profile_v3", token_client=client)
                 new_config, new_prompt, new_schema, new_manifest, new_index = load_prepared(root, target)
@@ -825,7 +807,7 @@ class ResumeTests(unittest.TestCase):
             save_json(directory / "pilot_started.json", {"mode": "ordinary_responses"})
             save_json(directory / "results" / "AT1.json", {"request_hash": "stable", "status": "valid"})
             client = Mock()
-            with patch("ai_ecosystem.calibration.run_company_ai_profile_pilot.load_prepared",
+            with patch("research.profile_validation.run_company_ai_profile_pilot.load_prepared",
                        return_value=(cfg, prompt, schema, manifest, index)):
                 run(root, directory, resume=True, client=client)
                 client.responses.create.assert_not_called()
@@ -853,7 +835,7 @@ class ResumeTests(unittest.TestCase):
             p["evidence"] = [evidence()]
             client = Mock()
             client.responses.create.return_value = response(p)
-            with patch("ai_ecosystem.calibration.run_company_ai_profile_pilot.load_prepared",
+            with patch("research.profile_validation.run_company_ai_profile_pilot.load_prepared",
                        return_value=(cfg, prompt, schema, manifest, index)):
                 run(root, directory, client=client)
                 self.assertEqual(client.responses.create.call_count, 1)
@@ -880,7 +862,7 @@ class ResumeTests(unittest.TestCase):
                       "attempt": 1, "status": "in_flight", "reserved_usd": .01})
             save_json(directory / "raw_responses" / "AT1" / "0001.json", response(profile()))
             client = Mock()
-            with patch("ai_ecosystem.calibration.run_company_ai_profile_pilot.load_prepared",
+            with patch("research.profile_validation.run_company_ai_profile_pilot.load_prepared",
                        return_value=(cfg, prompt, schema, [{"company_id": "AT1"}], [row])):
                 run(root, directory, resume=True, client=client)
             client.responses.create.assert_not_called()
@@ -905,7 +887,7 @@ class ResumeTests(unittest.TestCase):
                            "request_token_upper_bound": tokens_upper_bound(json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":")))}
                     manifest = [{"company_id": "AT1", "company_name": "Example GmbH", "selection_group": "both_top_100"}]
                     client = Mock()
-                    with patch("ai_ecosystem.calibration.run_company_ai_profile_pilot.load_prepared",
+                    with patch("research.profile_validation.run_company_ai_profile_pilot.load_prepared",
                                return_value=(cfg, prompt, schema, manifest, [row])):
                         if has_pages:
                             with self.assertRaisesRegex(ValueError, "exceeds spend allowance"):

@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Iterable
 
-from ai_ecosystem.calibration.page_annotation_contract import (
+from research.page_annotation_and_retrieval.page_annotation_contract import (
     AnnotationItem,
     PageAnnotationConfig,
     build_request_records,
@@ -29,7 +29,7 @@ from ai_ecosystem.calibration.page_annotation_contract import (
 )
 from ai_ecosystem.db.init_db import find_project_root
 from ai_ecosystem.validation.config import load_openai_api_key
-from ai_ecosystem.validation.run_retention_validation import create_openai_client, get_output_text
+from research.retention_validation.run_retention_validation import create_openai_client, get_output_text
 
 
 TERMINAL_BATCH_STATUSES = {"completed", "failed", "expired", "cancelled"}

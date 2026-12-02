@@ -16,7 +16,7 @@ from typing import Any
 
 from ai_ecosystem.db.init_db import find_project_root
 from ai_ecosystem.validation.config import load_openai_api_key, load_validation_config
-from ai_ecosystem.validation.run_retention_validation import TokenUsage, create_openai_client, get_output_text, get_usage
+from research.retention_validation.run_retention_validation import TokenUsage, create_openai_client, get_output_text, get_usage
 
 
 PAGE_CATEGORY_VALUES = (

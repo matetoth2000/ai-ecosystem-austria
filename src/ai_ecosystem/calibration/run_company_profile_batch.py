@@ -21,8 +21,8 @@ from .company_ai_profile_packages import _visible, load_config, package_company
 from .company_ai_profile_tokens import local_tokens
 from .company_modeling_common import file_hash
 from .company_modeling_sources import load_sources
-from .compare_ai_profile_budgets import batch_cost
-from .prepare_ai_profile_validation_batch import (MAX_FILE_BYTES, MAX_REQUESTS, QUEUE_HEADROOM,
+from .company_ai_profile_costs import batch_cost, usage_cost
+from .company_profile_batch_files import (MAX_FILE_BYTES, MAX_REQUESTS, QUEUE_HEADROOM,
     TARGET_FILE_BYTES, TARGET_FILE_TOKENS, atomic_json, pack_files)
 from .score_company_sample import sample_company_ids
 
@@ -328,7 +328,6 @@ def validate_prepared(directory):
 
 def report(directory):
     """Join coverage, unresolved outcomes and recorded-usage costs; never label exclusions."""
-    from .analyze_validation_usage_costs import usage_cost
     directory = Path(directory)
     summary, records, _ = validate_prepared(directory)
     manifest = [json.loads(line) for line in (directory / 'company_manifest.jsonl').read_text().splitlines()]
@@ -406,7 +405,7 @@ def report(directory):
 
 
 def main():
-    from . import run_ai_profile_validation_batch as engine
+    from . import company_profile_batch_engine as engine
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-dir', type=Path, required=True)
     sub = parser.add_subparsers(dest='command', required=True)

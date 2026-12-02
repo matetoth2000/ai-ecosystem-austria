@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from ai_ecosystem.calibration.page_annotation_contract import (
+from research.page_annotation_and_retrieval.page_annotation_contract import (
     FACETS,
     NOISE_FLAGS,
     annotation_schema,
@@ -20,7 +20,7 @@ from ai_ecosystem.calibration.page_annotation_contract import (
     validate_batch_lines,
     validate_model_input,
 )
-from ai_ecosystem.calibration.run_page_annotation import (
+from research.page_annotation_and_retrieval.run_page_annotation import (
     build_batch,
     ingest_batch,
     retry_failed_requests,

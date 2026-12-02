@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Iterable
 
-from ai_ecosystem.calibration.build_page_annotation_sample import (
+from research.page_annotation_and_retrieval.build_page_annotation_sample import (
     build_page_candidates,
     load_usable_pages_by_domain,
 )
@@ -164,7 +164,7 @@ def build_locked_sample(
 
 
 def _company_candidate(row: dict[str, Any]):
-    from ai_ecosystem.calibration.build_page_annotation_sample import CompanyCandidate
+    from research.page_annotation_and_retrieval.build_page_annotation_sample import CompanyCandidate
 
     fields = CompanyCandidate.__dataclass_fields__
     return CompanyCandidate(**{name: row[name] for name in fields})

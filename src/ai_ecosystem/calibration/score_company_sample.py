@@ -13,7 +13,7 @@ import pandas as pd
 
 from ai_ecosystem.db.init_db import find_project_root, resolve_database_path
 from ai_ecosystem.discovery.discovery_utils import sample_exists, get_sample_company_ids
-from .build_company_evidence_packages import select_companies
+from .company_evidence_selection import select_companies
 from .company_modeling_common import canonical, digest, file_hash
 from .company_modeling_features import build_features
 from .company_modeling_groups import leakage_groups

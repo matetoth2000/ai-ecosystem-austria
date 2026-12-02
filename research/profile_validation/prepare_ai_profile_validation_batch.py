@@ -5,40 +5,27 @@ import argparse
 import csv
 import hashlib
 import json
-import os
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from ai_ecosystem.db.init_db import find_project_root, resolve_database_path
-from .company_ai_profile_contract import canonical, digest, prompt_and_schema, request_body
-from .company_ai_profile_contract import QUOTE_VALIDATION_VERSION
-from .company_ai_profile_packages import _visible, load_config, normalized_url_or_raw
-from .company_ai_profile_tokens import local_tokens
-from .company_modeling_common import file_hash, host
-from .company_modeling_groups import balanced_assignment, leakage_groups
-from .company_modeling_sources import load_sources
+from ai_ecosystem.calibration.company_ai_profile_contract import canonical, digest, prompt_and_schema, request_body
+from ai_ecosystem.calibration.company_ai_profile_contract import QUOTE_VALIDATION_VERSION
+from ai_ecosystem.calibration.company_ai_profile_packages import _visible, load_config, normalized_url_or_raw
+from ai_ecosystem.calibration.company_ai_profile_tokens import local_tokens
+from ai_ecosystem.calibration.company_modeling_common import file_hash, host
+from ai_ecosystem.calibration.company_modeling_groups import balanced_assignment, leakage_groups
+from ai_ecosystem.calibration.company_modeling_sources import load_sources
 from .compare_ai_profile_budgets import (CAPS, CONFIG, DEFAULT_OUTPUT as BUDGET_OUTPUT,
                                           batch_cost, pool_members, prior_spend)
-from .score_company_sample import read_context
+from ai_ecosystem.calibration.score_company_sample import read_context
+from ai_ecosystem.calibration.company_profile_batch_files import QUEUE_HEADROOM, atomic_json, pack_files
 
 
 DEFAULT_OUTPUT = "data/interim/calibration/ai_profile_validation_batch_v1"
 POOL = "data/interim/calibration/acquisition_pools/independent_validation_v1/revisions/v000001/pool.csv"
 DATASET = "data/interim/calibration/company_modeling_datasets/company_ai_relevance_v1"
 SEED = 20261020
-MAX_REQUESTS = 50_000
-MAX_FILE_BYTES = 200_000_000
-TARGET_FILE_BYTES = 100_000_000
-TARGET_FILE_TOKENS = 10_000_000
-QUEUE_HEADROOM = 1.2
-
-
-def atomic_json(path: Path, value: dict) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(canonical(value) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
-
-
 def host_family_overlap(value: str, known: set[str]) -> bool:
     value = host(value)
     return bool(value and (value in known or any(
@@ -196,43 +183,6 @@ def reconstruct_package(cid: str, company: dict, website: dict, pages: dict,
     if estimate != int(measure["estimated_evidence_tokens"]) or estimate > config["website_evidence_token_cap"]:
         raise ValueError(f"Saved token allocation mismatch: {cid}")
     return package
-
-
-def pack_files(records: list[dict], output: Path) -> list[dict]:
-    files, lines, size, tokens = [], [], 0, 0
-    def flush():
-        nonlocal lines, size, tokens
-        if not lines:
-            return
-        path = output / f"batch_{len(files)+1:04d}.jsonl"
-        if path.exists():
-            if path.read_bytes() != "".join(lines).encode("utf-8"):
-                raise ValueError(f"Incompatible existing Batch file: {path}")
-        else:
-            tmp = path.with_suffix(".jsonl.tmp")
-            if tmp.exists():
-                if tmp.read_bytes() != "".join(lines).encode("utf-8"):
-                    raise ValueError(f"Incompatible interrupted Batch file: {tmp}")
-            else:
-                with tmp.open("x", encoding="utf-8") as handle:
-                    handle.writelines(lines)
-            os.replace(tmp, path)
-        if path.stat().st_size != size or size > MAX_FILE_BYTES or len(lines) > MAX_REQUESTS:
-            raise ValueError("Batch file size or count mismatch")
-        files.append({"path": str(path), "requests": len(lines), "bytes": size,
-                      "estimated_input_tokens": tokens, "sha256": file_hash(path)})
-        lines, size, tokens = [], 0, 0
-    for record in records:
-        line = canonical(record["batch_line"]) + "\n"
-        encoded = len(line.encode("utf-8"))
-        if encoded > TARGET_FILE_BYTES:
-            raise ValueError("Single request exceeds conservative file target")
-        if lines and (size + encoded > TARGET_FILE_BYTES or len(lines) >= MAX_REQUESTS or
-                      tokens + record["estimated_input_tokens"] > TARGET_FILE_TOKENS):
-            flush()
-        lines.append(line); size += encoded; tokens += record["estimated_input_tokens"]
-    flush()
-    return files
 
 
 def prepare(root: Path, output: Path, *, resume: bool = False,
@@ -444,11 +394,11 @@ def prepare(root: Path, output: Path, *, resume: bool = False,
     if review:
         report.extend(["", "## Explicit User Commands", "",
                        "```bash",
-                       ".venv/bin/python -m ai_ecosystem.calibration.run_ai_profile_validation_batch dry-run",
-                       ".venv/bin/python -m ai_ecosystem.calibration.run_ai_profile_validation_batch submit --confirm-paid",
-                       ".venv/bin/python -m ai_ecosystem.calibration.run_ai_profile_validation_batch status",
-                       ".venv/bin/python -m ai_ecosystem.calibration.run_ai_profile_validation_batch ingest",
-                       ".venv/bin/python -m ai_ecosystem.calibration.run_ai_profile_validation_batch report",
+                       ".venv/bin/python -m research.profile_validation.run_ai_profile_validation_batch dry-run",
+                       ".venv/bin/python -m research.profile_validation.run_ai_profile_validation_batch submit --confirm-paid",
+                       ".venv/bin/python -m research.profile_validation.run_ai_profile_validation_batch status",
+                       ".venv/bin/python -m research.profile_validation.run_ai_profile_validation_batch ingest",
+                       ".venv/bin/python -m research.profile_validation.run_ai_profile_validation_batch report",
                        "```", "",
                        "`submit` performs uploads and paid Batch creation only when explicitly invoked. Check the Platform's current allowance, active jobs, billing and processing settings first. `ingest` saves holdout results separately; `report` exposes selection labels only. Ambiguous creates require `reconcile --file NAME` before retry; no failed request is automatically resubmitted."])
         report.append("If a multi-file submission stops after some files succeed, use `status`, then `submit --file batch_XXXX.jsonl --confirm-paid` for each file still unsubmitted. Repeating the default submit command refuses a duplicate rather than resending it.")

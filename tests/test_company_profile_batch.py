@@ -14,12 +14,12 @@ import unittest
 from unittest.mock import patch
 
 from ai_ecosystem.calibration import run_company_profile_batch as workflow
-from ai_ecosystem.calibration import run_ai_profile_validation_batch as engine
+from ai_ecosystem.calibration import company_profile_batch_engine as engine
 from ai_ecosystem.calibration.company_ai_profile_contract import canonical, prompt_and_schema, request_body
 from ai_ecosystem.calibration.company_ai_profile_packages import load_config, package_company
 from ai_ecosystem.calibration.company_modeling_sources import load_sources
 from test_ai_profile_validation_batch import FakeBatches, FakeFiles
-from test_company_ai_profile_pilot import profile, response
+from company_profile_fixtures import profile, response
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -190,7 +190,7 @@ class ScoredProfileBatchTests(unittest.TestCase):
 
     def test_duplicate_submission_and_multifile_resume(self):
         # Force small files using the existing packer, without changing requests.
-        with patch('ai_ecosystem.calibration.prepare_ai_profile_validation_batch.TARGET_FILE_TOKENS', 1):
+        with patch('ai_ecosystem.calibration.company_profile_batch_files.TARGET_FILE_TOKENS', 1):
             self.prepare()
         summary = workflow.validate_prepared(self.output)[0]
         self.assertEqual(len(summary['files']), 2)

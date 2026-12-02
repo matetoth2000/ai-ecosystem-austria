@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from ai_ecosystem.calibration.page_annotation_contract import FACETS, NOISE_FLAGS
-from ai_ecosystem.calibration.run_locked_retrieval_evaluation import (
+from research.page_annotation_and_retrieval.page_annotation_contract import FACETS, NOISE_FLAGS
+from research.page_annotation_and_retrieval.run_locked_retrieval_evaluation import (
     EvaluationConfig,
     load_evaluation_config,
     ranking_metrics,

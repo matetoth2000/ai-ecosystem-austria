@@ -6,7 +6,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from ai_ecosystem.calibration.evaluate_validation_holdout import (
+from research.profile_validation.evaluate_validation_holdout import (
     OUTPUT, RUN, group_intervals, metrics, selection_cost_rows, verify_freeze,
 )
 from ai_ecosystem.calibration.company_ai_profile_contract import derive_label, validate_profile

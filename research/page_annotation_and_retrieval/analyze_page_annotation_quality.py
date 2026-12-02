@@ -15,7 +15,7 @@ from statistics import mean
 from typing import Any, Iterable
 
 from ai_ecosystem.calibration.grounding import normalize_grounding_text
-from ai_ecosystem.calibration.page_annotation_contract import (
+from research.page_annotation_and_retrieval.page_annotation_contract import (
     FACETS,
     NOISE_FLAGS,
     canonical_json,

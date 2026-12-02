@@ -16,7 +16,7 @@ import numpy as np
 
 from .analyze_validation_selection import read_csv, read_jsonl, sha256, wilson
 from .analyze_validation_usage_costs import selection_usage, usage_cost
-from .company_ai_profile_contract import derive_label, validate_profile
+from ai_ecosystem.calibration.company_ai_profile_contract import derive_label, validate_profile
 from .review_validation_failures import review_one, selected_raw_responses
 
 

@@ -14,13 +14,13 @@ from pathlib import Path
 from typing import Iterable
 
 from ai_ecosystem.db.init_db import find_project_root, load_config, resolve_database_path
-from ai_ecosystem.validation.analyze_ecosystem_signal_deep_dive import (
+from research.retention_validation.analyze_ecosystem_signal_deep_dive import (
     EVIDENCE_RANK,
     false_negative_cause,
     load_rows,
     load_run,
 )
-from ai_ecosystem.validation.analyze_retention_validation import CAP_PRESSURE_DOMAINS, avg, pct, write_csv, write_json
+from research.retention_validation.analyze_retention_validation import CAP_PRESSURE_DOMAINS, avg, pct, write_csv, write_json
 
 
 STOPWORDS = {

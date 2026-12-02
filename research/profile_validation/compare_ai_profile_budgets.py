@@ -14,12 +14,14 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+from .pilot_packages import SOURCE_SCORES
+from ai_ecosystem.calibration.company_ai_profile_costs import batch_cost
 from ai_ecosystem.db.init_db import find_project_root, resolve_database_path
-from .company_ai_profile_contract import canonical, prompt_and_schema, quote_match_status
-from .company_ai_profile_packages import (SOURCE_SCORES, _visible, allocate_profile_candidates,
+from ai_ecosystem.calibration.company_ai_profile_contract import canonical, prompt_and_schema, quote_match_status
+from ai_ecosystem.calibration.company_ai_profile_packages import (_visible, allocate_profile_candidates,
                                           load_config, prepare_profile_candidates)
-from .company_ai_profile_tokens import local_tokens
-from .company_modeling_sources import load_sources
+from ai_ecosystem.calibration.company_ai_profile_tokens import local_tokens
+from ai_ecosystem.calibration.company_modeling_sources import load_sources
 
 
 CAPS = (25000, 50000, 100000, 250000)
@@ -98,14 +100,6 @@ def quote_coverage(package: dict, citations: list[dict]) -> list[dict]:
             quote_match_status(citation["quote"], page["text"]) or "QUOTE_LOST_IN_TRUNCATION")
         checks.append({**citation, "status": status})
     return checks
-
-
-def batch_cost(input_tokens: int, output_tokens: int, config: dict) -> tuple[float, float]:
-    price = config["pricing"]
-    long = input_tokens > price["long_context_input_threshold"]
-    input_rate = price["input_per_million"] * 0.5 * (price["long_context_input_multiplier"] if long else 1)
-    output_rate = price["output_per_million"] * 0.5 * (price["long_context_output_multiplier"] if long else 1)
-    return input_tokens * input_rate / 1_000_000, output_tokens * output_rate / 1_000_000
 
 
 def write_csv(path: Path, rows: list[dict]) -> None:
