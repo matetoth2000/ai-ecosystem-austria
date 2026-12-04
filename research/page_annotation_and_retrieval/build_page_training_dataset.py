@@ -398,7 +398,7 @@ def build_dataset(
         raise ValueError(f"Annotation run is not completed: {run_metadata.get('status')}")
     if run_metadata.get("sample_id") != config.annotation_sample_id:
         raise ValueError("Annotation run sample does not match dataset config")
-    annotation_config_path = project_root / "config" / "page_annotation.yaml"
+    annotation_config_path = project_root / "research/page_annotation_and_retrieval/config/page_annotation.yaml"
     if annotation_config_path.is_file():
         annotation_config_raw = yaml.safe_load(annotation_config_path.read_text(encoding="utf-8")) or {}
         annotation_config_hash = sha256_text(canonical_json(annotation_config_raw))
@@ -773,12 +773,12 @@ def build_dataset(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build the scorer-v2 page training dataset without fitting models.")
-    parser.add_argument("--config", type=Path, help="Dataset YAML; defaults to config/page_training_dataset.yaml")
+    parser.add_argument("--config", type=Path, help="Dataset YAML; defaults to research/page_annotation_and_retrieval/config/page_training_dataset.yaml")
     parser.add_argument("--output-directory", type=Path, help="Override the configured output directory")
     parser.add_argument("--force-refresh", action="store_true", help="Replace an existing dataset artifact directory")
     args = parser.parse_args()
     project_root = find_project_root()
-    config_path = args.config or project_root / "config" / "page_training_dataset.yaml"
+    config_path = args.config or project_root / "research/page_annotation_and_retrieval/config/page_training_dataset.yaml"
     config = load_dataset_config(config_path)
     output = args.output_directory or project_root / config.output_directory
     if not output.is_absolute():

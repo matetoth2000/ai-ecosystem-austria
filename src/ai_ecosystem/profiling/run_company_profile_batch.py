@@ -15,22 +15,22 @@ import tempfile
 
 from ai_ecosystem.db.init_db import find_project_root, resolve_database_path
 from ai_ecosystem.extraction.config import load_extraction_config
-from .company_ai_profile_contract import (QUOTE_VALIDATION_VERSION, canonical, digest,
+from .contract import (QUOTE_VALIDATION_VERSION, canonical, digest,
                                           prompt_and_schema, request_body)
-from .company_ai_profile_packages import _visible, load_config, package_company
-from .company_ai_profile_tokens import local_tokens
-from .company_modeling_common import file_hash
-from .company_modeling_sources import load_sources
-from .company_ai_profile_costs import batch_cost, usage_cost
-from .company_profile_batch_files import (MAX_FILE_BYTES, MAX_REQUESTS, QUEUE_HEADROOM,
+from .packages import _visible, load_config, package_company
+from .tokens import local_tokens
+from ai_ecosystem.evidence.normalization import file_hash
+from ai_ecosystem.evidence.sources import load_sources
+from .costs import batch_cost, usage_cost
+from .batch_files import (MAX_FILE_BYTES, MAX_REQUESTS, QUEUE_HEADROOM,
     TARGET_FILE_BYTES, TARGET_FILE_TOKENS, atomic_json, pack_files)
-from .score_company_sample import sample_company_ids
+from ai_ecosystem.registration.membership import sample_company_ids
 
 WORKFLOW = 'scored_company_sample_v1'
 MODEL = 'cleaned_grounded_combined'
 EXACT_CUTOFF = Decimal('-0.10212121864474141')
 POLICY = 'data/interim/calibration/company_score_analysis/independent_validation_holdout_v1/policy_freeze.json'
-CONFIG = 'config/company_ai_profile_pilot_v5.yaml'
+CONFIG = 'config/company_profiling.yaml'
 TOKEN_METHOD = 'o200k_base_local_proxy_not_luna_verified'
 
 
@@ -405,7 +405,7 @@ def report(directory):
 
 
 def main():
-    from . import company_profile_batch_engine as engine
+    from . import batch_engine as engine
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-dir', type=Path, required=True)
     sub = parser.add_subparsers(dest='command', required=True)

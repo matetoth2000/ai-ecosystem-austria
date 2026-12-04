@@ -1,27 +1,14 @@
-"""Configuration and API-key helpers for validation workflows.
-
-This module does not create OpenAI clients or perform API calls. It only
-centralizes validation configuration and credential checks for future runners.
-"""
-
+"""Load the API credential for paid profiling operations."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
 
-from ai_ecosystem.db.init_db import find_project_root, load_config
+from ai_ecosystem.db.init_db import find_project_root
 
 
 class OpenAIAPIKeyMissingError(RuntimeError):
     """Raised when validation needs an OpenAI API key but none is configured."""
-
-
-def load_validation_config(project_root: Path | None = None) -> dict[str, Any]:
-    """Load the validation section from config/config.yaml."""
-    root = project_root or find_project_root()
-    config = load_config(root)
-    return dict(config.get("validation", {}))
 
 
 def _load_python_dotenv(project_root: Path) -> None:

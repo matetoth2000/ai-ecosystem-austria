@@ -10,11 +10,11 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from ai_ecosystem.calibration.build_company_modeling_dataset import build_dataset
-from ai_ecosystem.calibration.company_modeling_common import load_config, summarize, file_hash, tokens, has_phrase
-from ai_ecosystem.calibration.company_modeling_preprocessing import FoldPreprocessor, ngrams
-from ai_ecosystem.calibration.company_modeling_sources import load_sources
-from ai_ecosystem.calibration.company_modeling_groups import leakage_groups
+from research.company_model_studies.build_company_modeling_dataset import build_dataset
+from research.company_model_studies.company_modeling_common import load_config, summarize, file_hash, tokens, has_phrase
+from research.company_model_studies.company_modeling_preprocessing import FoldPreprocessor, ngrams
+from research.company_model_studies.company_modeling_sources import load_sources
+from research.company_model_studies.company_modeling_groups import leakage_groups
 
 ROOT = Path(__file__).resolve().parents[1]
 

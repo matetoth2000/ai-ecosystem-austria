@@ -91,7 +91,7 @@ class PageAnnotationQualityTest(unittest.TestCase):
             root = Path(temporary)
             run_dir = root / "data" / "runs" / "run1"
             sample_dir = root / "data" / "sample"
-            prompt_dir = root / "src" / "ai_ecosystem" / "calibration" / "prompts"
+            prompt_dir = root / "research" / "page_annotation_and_retrieval" / "prompts"
             for path in (run_dir, sample_dir, prompt_dir, root / "config"):
                 path.mkdir(parents=True, exist_ok=True)
             config_text = "\n".join(
@@ -117,7 +117,8 @@ class PageAnnotationQualityTest(unittest.TestCase):
                     "  batch_discount: 0.5",
                 ]
             ) + "\n"
-            (root / "config" / "page_annotation.yaml").write_text(config_text, encoding="utf-8")
+            (root / "research/page_annotation_and_retrieval/config").mkdir(parents=True, exist_ok=True)
+            (root / "research/page_annotation_and_retrieval/config/page_annotation.yaml").write_text(config_text, encoding="utf-8")
             companies = [
                 {
                     "company_id": "C1",

@@ -129,7 +129,7 @@ def load_page_annotation_config(
     config_path: Path | None = None,
 ) -> PageAnnotationConfig:
     root = project_root or find_project_root()
-    path = config_path or root / "config" / "page_annotation.yaml"
+    path = config_path or root / "research/page_annotation_and_retrieval/config/page_annotation.yaml"
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(raw, dict):
         raise ValueError("page_annotation configuration must be a mapping")
@@ -173,7 +173,7 @@ def load_page_annotation_config(
 
 def load_prompt(project_root: Path | None = None) -> tuple[str, str, str, str]:
     root = project_root or find_project_root()
-    path = root / "src" / "ai_ecosystem" / "calibration" / "prompts" / "page_annotation_v1.txt"
+    path = root / "research" / "page_annotation_and_retrieval" / "prompts" / "page_annotation_v1.txt"
     source = path.read_text(encoding="utf-8")
     header, separator, body = source.partition("\n\n")
     if not separator:

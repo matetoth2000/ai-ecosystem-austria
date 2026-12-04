@@ -8,12 +8,12 @@ from urllib.parse import unquote, urlsplit
 import yaml
 
 from ai_ecosystem.discovery.normalization import normalize_url
-from .company_ai_profile_contract import canonical
-from .company_ai_profile_tokens import local_tokens
-from .company_evidence_selection import calibration_page_sort_key
+from .contract import canonical
+from .tokens import local_tokens
+from ai_ecosystem.evidence.selection import calibration_page_sort_key
 
 
-DEFAULT_CONFIG = "config/company_ai_profile_pilot_v2.yaml"
+DEFAULT_CONFIG = "config/company_profiling.yaml"
 PRODUCT_SERVICE_SOLUTION_COMPONENTS = frozenset({
     "product", "products", "produkt", "produkte",
     "service", "services", "dienstleistung", "dienstleistungen", "leistung", "leistungen",

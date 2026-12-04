@@ -1,5 +1,8 @@
 # Milestone 5.4a - Independent Validation Readiness and Acquisition Plan
 
+Historical command examples use the package layout at the time of the study. For current commands and reproduction sources, see the [research guide](../research/README.md) and [batch runbook](run_one_batch.md).
+
+
 Audit date: 2026-10-05. This is a planning checkpoint, not permission to start
 acquisition. Database inspection used read-only SQLite connections; filesystem
 measurements used file sizes and allocated blocks, without copying the corpus.

@@ -7,7 +7,7 @@ from pathlib import Path
 from research.profile_validation.prepare_ai_profile_validation_batch import (
     assign_splits, extend_splits, host_family_overlap,
 )
-from ai_ecosystem.calibration.company_profile_batch_files import (
+from ai_ecosystem.profiling.batch_files import (
     MAX_FILE_BYTES, MAX_REQUESTS, atomic_json, pack_files,
 )
 

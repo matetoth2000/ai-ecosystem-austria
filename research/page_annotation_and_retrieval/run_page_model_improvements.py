@@ -25,7 +25,7 @@ from sklearn.linear_model import Ridge, SGDClassifier
 from sklearn.metrics import f1_score, precision_recall_fscore_support
 from sklearn.model_selection import GroupKFold
 
-from ai_ecosystem.calibration.attribution_features import build_relational_features
+from research.company_model_studies.attribution_features import build_relational_features
 from research.page_annotation_and_retrieval.page_annotation_contract import FACETS, NOISE_FLAGS
 from research.page_annotation_and_retrieval.run_page_model_experiments import (
     ATTRIBUTION_VALUES,
@@ -1790,7 +1790,7 @@ def main() -> None:
     parser.add_argument("--force-refresh", action="store_true")
     args = parser.parse_args()
     project_root = find_project_root()
-    config_path = args.config or project_root / "config" / "page_model_improvements.yaml"
+    config_path = args.config or project_root / "research/page_annotation_and_retrieval/config/page_model_improvements.yaml"
     config = load_improvement_config(config_path)
     output = args.output_directory or project_root / config.output_directory
     if not output.is_absolute():

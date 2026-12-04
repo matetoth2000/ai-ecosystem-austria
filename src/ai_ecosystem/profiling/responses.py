@@ -2,7 +2,7 @@
 import json
 from datetime import UTC, datetime
 
-from .company_ai_profile_contract import derive_label, validate_profile
+from .contract import derive_label, validate_profile
 
 
 def now() -> str:

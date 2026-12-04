@@ -1092,7 +1092,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     project_root = find_project_root()
-    config_path = args.config or project_root / "config" / "page_annotation_sample.yaml"
+    config_path = args.config or project_root / "research/page_annotation_and_retrieval/config/page_annotation_sample.yaml"
     config = load_annotation_sample_config(project_root, config_path)
     output_directory = args.output_directory or project_root / config.output_directory
     if not output_directory.is_absolute():

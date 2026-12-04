@@ -22,7 +22,8 @@ DIMENSIONS = ("firm_profile", "technology", "innovation", "ecosystem")
 def write_project_config(root: Path) -> None:
     (root / "config").mkdir(parents=True, exist_ok=True)
     (root / "config" / "config.yaml").write_text("database:\n  path: db/test.sqlite\n", encoding="utf-8")
-    (root / "config" / "calibration.yaml").write_text(
+    (root / "research/company_model_studies/config").mkdir(parents=True, exist_ok=True)
+    (root / "research/company_model_studies/config/calibration.yaml").write_text(
         "\n".join(
             [
                 "package_builder_id: test_calibration",

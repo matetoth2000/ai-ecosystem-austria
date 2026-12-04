@@ -23,7 +23,7 @@ import pandas as pd
 import scipy.sparse as sp
 import yaml
 
-from ai_ecosystem.calibration.attribution_features import build_relational_features, normalize_lexical
+from research.company_model_studies.attribution_features import build_relational_features, normalize_lexical
 from research.company_model_studies.build_company_evidence_packages import estimate_tokens
 from research.page_annotation_and_retrieval.build_page_training_dataset import (
     _content_features,
@@ -854,7 +854,7 @@ def main() -> None:
     parser.add_argument("--force-refresh", action="store_true")
     args = parser.parse_args()
     root = find_project_root()
-    config_path = args.config or root / "config" / "locked_retrieval_evaluation.yaml"
+    config_path = args.config or root / "research/page_annotation_and_retrieval/config/locked_retrieval_evaluation.yaml"
     if not config_path.is_absolute():
         config_path = root / config_path
     config = load_evaluation_config(config_path)

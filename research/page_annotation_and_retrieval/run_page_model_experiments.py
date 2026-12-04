@@ -1242,12 +1242,12 @@ def run_experiments(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run scorer-v2 page baseline/challenger experiments.")
-    parser.add_argument("--config", type=Path, help="Defaults to config/page_model_experiments.yaml")
+    parser.add_argument("--config", type=Path, help="Defaults to research/page_annotation_and_retrieval/config/page_model_experiments.yaml")
     parser.add_argument("--output-directory", type=Path)
     parser.add_argument("--force-refresh", action="store_true")
     args = parser.parse_args()
     project_root = find_project_root()
-    config_path = args.config or project_root / "config" / "page_model_experiments.yaml"
+    config_path = args.config or project_root / "research/page_annotation_and_retrieval/config/page_model_experiments.yaml"
     config = load_experiment_config(config_path)
     output = args.output_directory or project_root / config.output_directory
     if not output.is_absolute():

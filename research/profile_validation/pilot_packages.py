@@ -12,19 +12,27 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from ai_ecosystem.calibration.company_ai_profile_contract import canonical, digest, prompt_and_schema, request_body
-from ai_ecosystem.calibration.company_ai_profile_packages import (
-    _visible, is_product_service_solution_url, load_config, normalized_url_or_raw, package_company,
+from ai_ecosystem.profiling.contract import canonical, digest, request_body
+from research.profile_validation.resources import prompt_and_schema, load_config
+from ai_ecosystem.profiling.packages import (
+    _visible,
+    is_product_service_solution_url,
+    normalized_url_or_raw,
+    package_company,
 )
-from ai_ecosystem.calibration.company_ai_profile_tokens import (
-    count_input_tokens, local_tokens, non_evidence_breakdown, reservation_usd, token_breakdown,
+from research.profile_validation.token_verification import (
+    count_input_tokens,
+    non_evidence_breakdown,
+    reservation_usd,
+    token_breakdown,
 )
-from ai_ecosystem.calibration.company_modeling_common import host
-from ai_ecosystem.calibration.company_modeling_sources import load_sources
+from ai_ecosystem.profiling.tokens import local_tokens
+from research.company_model_studies.company_modeling_common import host
+from research.company_model_studies.company_modeling_sources import load_sources
 from ai_ecosystem.db.init_db import find_project_root, resolve_database_path
 
 
-LEGACY_CONFIG = "config/company_ai_profile_pilot.yaml"
+LEGACY_CONFIG = "research/profile_validation/config/company_ai_profile_pilot.yaml"
 LEGACY_OUTPUT = "data/interim/calibration/ai_profile_pilot_v1"
 PREVIOUS_OUTPUT = "data/interim/calibration/ai_profile_pilot_v2_verified"
 DEFAULT_OUTPUT = "data/interim/calibration/ai_profile_pilot_v3_product_priority"
@@ -177,7 +185,7 @@ def prepare(root: Path | None = None, output: Path | None = None, *, token_clien
         raise ValueError("Pilot prompt/schema changed relative to the comparison package")
     if token_client is None:
         from openai import OpenAI
-        from ai_ecosystem.validation.config import load_openai_api_key
+        from ai_ecosystem.profiling.credentials import load_openai_api_key
         token_client = OpenAI(api_key=load_openai_api_key(root), timeout=config["request_timeout_seconds"], max_retries=1)
     baseline_body = request_body(packages[0], config, prompt, schema)
     non_evidence = non_evidence_breakdown(token_client, baseline_body)

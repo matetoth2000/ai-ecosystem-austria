@@ -9,17 +9,17 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from ai_ecosystem.db.init_db import find_project_root, resolve_database_path
-from ai_ecosystem.calibration.company_ai_profile_contract import canonical, digest, prompt_and_schema, request_body
-from ai_ecosystem.calibration.company_ai_profile_contract import QUOTE_VALIDATION_VERSION
-from ai_ecosystem.calibration.company_ai_profile_packages import _visible, load_config, normalized_url_or_raw
-from ai_ecosystem.calibration.company_ai_profile_tokens import local_tokens
-from ai_ecosystem.calibration.company_modeling_common import file_hash, host
-from ai_ecosystem.calibration.company_modeling_groups import balanced_assignment, leakage_groups
-from ai_ecosystem.calibration.company_modeling_sources import load_sources
+from ai_ecosystem.profiling.contract import canonical, digest, request_body, QUOTE_VALIDATION_VERSION
+from research.profile_validation.resources import prompt_and_schema, load_config
+from ai_ecosystem.profiling.packages import _visible, normalized_url_or_raw
+from ai_ecosystem.profiling.tokens import local_tokens
+from research.company_model_studies.company_modeling_common import file_hash, host
+from research.company_model_studies.company_modeling_groups import balanced_assignment, leakage_groups
+from research.company_model_studies.company_modeling_sources import load_sources
 from .compare_ai_profile_budgets import (CAPS, CONFIG, DEFAULT_OUTPUT as BUDGET_OUTPUT,
                                           batch_cost, pool_members, prior_spend)
-from ai_ecosystem.calibration.score_company_sample import read_context
-from ai_ecosystem.calibration.company_profile_batch_files import QUEUE_HEADROOM, atomic_json, pack_files
+from ai_ecosystem.company_scoring.score_company_sample import read_context
+from ai_ecosystem.profiling.batch_files import QUEUE_HEADROOM, atomic_json, pack_files
 
 
 DEFAULT_OUTPUT = "data/interim/calibration/ai_profile_validation_batch_v1"

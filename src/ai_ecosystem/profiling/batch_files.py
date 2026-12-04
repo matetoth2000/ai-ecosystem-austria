@@ -2,8 +2,8 @@
 import os
 from pathlib import Path
 
-from .company_ai_profile_contract import canonical
-from .company_modeling_common import file_hash
+from .contract import canonical
+from ai_ecosystem.evidence.normalization import file_hash
 
 
 MAX_REQUESTS = 50_000

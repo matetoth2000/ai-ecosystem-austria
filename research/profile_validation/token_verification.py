@@ -1,24 +1,8 @@
-"""Provisional local allocation and exact model-specific input-token verification."""
-from __future__ import annotations
-
+"""Pilot token-count API verification and reservation estimates."""
 import hashlib
 from copy import deepcopy
-from functools import lru_cache
 
-import tiktoken
-
-from .company_ai_profile_contract import canonical
-
-
-@lru_cache(maxsize=2)
-def _encoding(name: str):
-    return tiktoken.get_encoding(name)
-
-
-def local_tokens(text: str, config: dict) -> int:
-    """Count allocation tokens; this encoding is not asserted to be Luna's."""
-    name = config["token_counting"]["allocation_encoding"]
-    return len(_encoding(name).encode(text))
+from ai_ecosystem.profiling.contract import canonical
 
 
 def count_payload(body: dict) -> dict:

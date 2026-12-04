@@ -3,8 +3,8 @@ import unittest
 from unittest.mock import patch
 
 from test_acquisition_pool import AcquisitionPoolTests
-from ai_ecosystem.calibration.fresh_trial_registration import history_hosts, register_fresh_trial, trial_selection
-from ai_ecosystem.calibration.score_company_sample import sample_company_ids
+from ai_ecosystem.registration.fresh_trial_registration import history_hosts, register_fresh_trial, trial_selection
+from ai_ecosystem.registration.membership import sample_company_ids
 from ai_ecosystem.discovery.discovery_utils import get_sample_domains
 
 
@@ -87,7 +87,7 @@ class FreshTrialTests(unittest.TestCase):
 
     def test_capacity_and_transaction_rollback(self):
         before = self.registries()
-        with patch('ai_ecosystem.calibration.fresh_trial_registration.get_sample_domains', return_value=[]):
+        with patch('ai_ecosystem.registration.fresh_trial_registration.get_sample_domains', return_value=[]):
             with self.assertRaisesRegex(ValueError, 'rolled back'): self.register('rollback')
         self.assertEqual(before, self.registries())
         with self.assertRaises(FileExistsError): self.register('rollback')

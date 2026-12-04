@@ -10,8 +10,8 @@ from pathlib import Path
 import pandas as pd
 
 from ai_ecosystem.db.init_db import find_project_root, resolve_database_path
-from ai_ecosystem.calibration.company_modeling_common import file_hash
-from ai_ecosystem.calibration.company_modeling_sources import load_sources
+from research.company_model_studies.company_modeling_common import file_hash
+from research.company_model_studies.company_modeling_sources import load_sources
 from .prepare_ai_profile_validation_batch import DATASET, DEFAULT_OUTPUT
 
 

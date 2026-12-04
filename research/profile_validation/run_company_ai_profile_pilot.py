@@ -9,21 +9,33 @@ from pathlib import Path
 from typing import Any
 
 from ai_ecosystem.db.init_db import find_project_root
-from ai_ecosystem.validation.config import load_openai_api_key
-from ai_ecosystem.calibration.company_ai_profile_contract import (QUOTE_VALIDATION_VERSION, canonical, derive_label, digest,
-                                          prompt_and_schema, quote_match_status, request_body)
-from ai_ecosystem.calibration.company_ai_profile_responses import now, parse_response
-from ai_ecosystem.calibration.company_ai_profile_packages import load_config, tokens_upper_bound
+from ai_ecosystem.profiling.credentials import load_openai_api_key
+from ai_ecosystem.profiling.contract import (
+    QUOTE_VALIDATION_VERSION,
+    canonical,
+    derive_label,
+    digest,
+    quote_match_status,
+    request_body,
+)
+from research.profile_validation.resources import prompt_and_schema, load_config
+from ai_ecosystem.profiling.responses import now, parse_response
+from ai_ecosystem.profiling.packages import tokens_upper_bound
 from .pilot_packages import DEFAULT_OUTPUT, LEGACY_CONFIG, prepare
-from ai_ecosystem.calibration.company_ai_profile_tokens import (count_payload, local_tokens, non_evidence_breakdown,
-                                         reservation_usd, token_breakdown)
+from research.profile_validation.token_verification import (
+    count_payload,
+    non_evidence_breakdown,
+    reservation_usd,
+    token_breakdown,
+)
+from ai_ecosystem.profiling.tokens import local_tokens
 
 
-REVISED_CONFIG = "config/company_ai_profile_pilot_v3.yaml"
+REVISED_CONFIG = "research/profile_validation/config/company_ai_profile_pilot_v3.yaml"
 REVISED_OUTPUT = "data/interim/calibration/ai_profile_pilot_v4_contract_clarification"
-SCOPED_CONFIG = "config/company_ai_profile_pilot_v4.yaml"
+SCOPED_CONFIG = "research/profile_validation/config/company_ai_profile_pilot_v4.yaml"
 SCOPED_OUTPUT = "data/interim/calibration/ai_profile_pilot_v5_attribution_scope"
-PILOT_FIX_CONFIG = "config/company_ai_profile_pilot_v5.yaml"
+PILOT_FIX_CONFIG = "config/company_profiling.yaml"
 PILOT_FIX_OUTPUT = "data/interim/calibration/ai_profile_pilot_v6_four_case_fix"
 
 
@@ -62,7 +74,7 @@ def load_prepared(root: Path, directory: Path) -> tuple[dict, str, dict, list[di
     config_path = (PILOT_FIX_CONFIG if config.get("contract_id") == "company_ai_profile_v4" else
                    SCOPED_CONFIG if config.get("contract_id") == "company_ai_profile_v3" else
                    REVISED_CONFIG if config.get("contract_id") == "company_ai_profile_v2" else
-                   LEGACY_CONFIG if "token_counting" not in config else "config/company_ai_profile_pilot_v2.yaml")
+                   LEGACY_CONFIG if "token_counting" not in config else "research/profile_validation/config/company_ai_profile_pilot_v2.yaml")
     expected_config = load_config(root, root / config_path)
     if config != expected_config:
         raise ValueError("Prepared configuration no longer matches versioned configuration")

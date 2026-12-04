@@ -19,7 +19,7 @@ from typing import Any, Iterable
 from research.company_model_studies.build_company_evidence_packages import render_blind_markdown, validate_blind_payload
 from research.company_model_studies.config import CalibrationConfig, load_calibration_config
 from ai_ecosystem.db.init_db import find_project_root, init_database, load_config, resolve_database_path, resolve_project_path
-from ai_ecosystem.validation.config import load_openai_api_key
+from ai_ecosystem.profiling.credentials import load_openai_api_key
 from research.retention_validation.run_retention_validation import create_openai_client, get_output_text
 
 
@@ -98,7 +98,7 @@ def response_format() -> dict[str, Any]:
 
 
 def load_prompt(project_root: Path) -> tuple[str, str, str, str]:
-    path = project_root / "src" / "ai_ecosystem" / "calibration" / "prompts" / "company_ai_calibration_v1.txt"
+    path = project_root / "research" / "company_model_studies" / "prompts" / "company_ai_calibration_v1.txt"
     text = path.read_text(encoding="utf-8")
     head, _, body = text.partition("\n\n")
     metadata = dict(line.split(": ", 1) for line in head.splitlines() if ": " in line)

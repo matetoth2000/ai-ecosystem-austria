@@ -38,7 +38,7 @@ def config() -> EvaluationConfig:
 
 class LockedRetrievalEvaluationTest(unittest.TestCase):
     def test_versioned_config_loads_required_candidates_and_budgets(self) -> None:
-        source = Path(__file__).parents[1] / "config" / "locked_retrieval_evaluation.yaml"
+        source = Path(__file__).parents[1] / "research/page_annotation_and_retrieval/config/locked_retrieval_evaluation.yaml"
         loaded = load_evaluation_config(source)
         self.assertEqual(loaded.ranking_k, (5, 10, 20))
         self.assertEqual(loaded.token_budgets, (8000, 16000, 32000, 50000))

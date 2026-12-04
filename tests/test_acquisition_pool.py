@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from ai_ecosystem.calibration.acquisition_pool_sampling import allocations, prefix_probability, advance
-from ai_ecosystem.calibration.build_acquisition_pool import build_pool, load_saved
-from ai_ecosystem.calibration.company_modeling_common import file_hash
-from ai_ecosystem.calibration.score_company_sample import sample_company_ids
+from ai_ecosystem.registration.acquisition_pool_sampling import allocations, prefix_probability, advance
+from ai_ecosystem.registration.build_acquisition_pool import build_pool, load_saved
+from ai_ecosystem.evidence.normalization import file_hash
+from ai_ecosystem.registration.membership import sample_company_ids
 from ai_ecosystem.discovery.discovery_utils import get_sample_domains
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -183,7 +183,7 @@ class AcquisitionPoolTests(unittest.TestCase):
             self.create(100, pool='bad_context')
 
     def test_extension_failure_preserves_previous_registry(self):
-        from ai_ecosystem.calibration import build_acquisition_pool as builder
+        from ai_ecosystem.registration import build_acquisition_pool as builder
         self.create(100)
         old = [tuple(r) for r in self.connection.execute('SELECT * FROM sample_companies ORDER BY sample_id,sample_rank')]
         real = builder.register
@@ -206,7 +206,7 @@ class AcquisitionPoolTests(unittest.TestCase):
         self.assertEqual(self.saved()[2]['target_size'], 100)
 
     def test_transaction_rolls_back_all_samples_on_failure(self):
-        from ai_ecosystem.calibration import build_acquisition_pool as builder
+        from ai_ecosystem.registration import build_acquisition_pool as builder
         real = builder.register
         def fail(*args):
             real(*args)

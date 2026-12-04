@@ -11,8 +11,8 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from ai_ecosystem.calibration.company_ai_profile_contract import derive_label, quote_match_status, validate_profile
-from ai_ecosystem.calibration.company_ai_profile_responses import extract_text
+from ai_ecosystem.profiling.contract import derive_label, quote_match_status, validate_profile
+from ai_ecosystem.profiling.responses import extract_text
 
 
 DEFAULT_RUN = Path("data/interim/calibration/ai_profile_validation_batch_v2_final")

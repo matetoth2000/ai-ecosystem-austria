@@ -9,19 +9,33 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from ai_ecosystem.calibration.company_ai_profile_contract import (
-    canonical, derive_label, digest, prompt_and_schema, quote_match_status, request_body, validate_profile,
+from ai_ecosystem.profiling.contract import (
+    canonical,
+    derive_label,
+    digest,
+    quote_match_status,
+    request_body,
+    validate_profile,
 )
-from ai_ecosystem.calibration.company_ai_profile_packages import (
-    _visible, ai_profile_page_sort_key, allocate_profile_candidates,
+from research.profile_validation.resources import prompt_and_schema, load_config
+from ai_ecosystem.profiling.packages import (
+    _visible,
+    ai_profile_page_sort_key,
+    allocate_profile_candidates,
     is_product_service_solution_url,
-    load_config, package_company, prepare_profile_candidates, tokens_upper_bound, utility_reason,
+    package_company,
+    prepare_profile_candidates,
+    tokens_upper_bound,
+    utility_reason,
 )
 from research.profile_validation.pilot_packages import DEFAULT_OUTPUT, choose_companies, enforce_exact_evidence_budget
-from ai_ecosystem.calibration.company_evidence_selection import calibration_page_sort_key
-from ai_ecosystem.calibration.company_ai_profile_tokens import (
-    count_payload, local_tokens, non_evidence_breakdown, token_breakdown,
+from ai_ecosystem.evidence.selection import calibration_page_sort_key
+from research.profile_validation.token_verification import (
+    count_payload,
+    non_evidence_breakdown,
+    token_breakdown,
 )
+from ai_ecosystem.profiling.tokens import local_tokens
 from research.profile_validation.run_company_ai_profile_pilot import (
     actual_cost, body_for, dry_run, export_batch, load_prepared, package_for, parse_response,
     prepare_rerun, quote_diagnostic, report, revalidate_saved, reservation, run, save_json,
@@ -389,8 +403,8 @@ class ScopedContractTests(unittest.TestCase):
         item = self.scoped_profile()
         self.validate(item)
         root = find_project_root()
-        old_config = load_config(root, root / "config/company_ai_profile_pilot_v3.yaml")
-        new_config = load_config(root, root / "config/company_ai_profile_pilot_v4.yaml")
+        old_config = load_config(root, root / "research/profile_validation/config/company_ai_profile_pilot_v3.yaml")
+        new_config = load_config(root, root / "research/profile_validation/config/company_ai_profile_pilot_v4.yaml")
         for key in ("model", "reasoning_effort", "max_output_tokens", "website_evidence_token_cap"):
             self.assertEqual(old_config[key], new_config[key])
         self.assertEqual(request_body(package(), new_config, self.prompt, self.schema)["text"]["format"]["name"],
@@ -608,7 +622,7 @@ class ResumeTests(unittest.TestCase):
         real_root = find_project_root()
         old_cfg = config() | {"contract_id": "company_ai_profile_v1",
                               "mapping_version": "company_ai_profile_mapping_v1"}
-        new_cfg = load_config(real_root, real_root / "config/company_ai_profile_pilot_v5.yaml")
+        new_cfg = load_config(real_root, real_root / "config/company_profiling.yaml")
         old_prompt, old_schema = prompt_and_schema()
         new_prompt, new_schema = prompt_and_schema("company_ai_profile_v4")
         self.assertEqual(new_schema, prompt_and_schema("company_ai_profile_v3")[1])
@@ -642,7 +656,7 @@ class ResumeTests(unittest.TestCase):
             client.responses.input_tokens.count.side_effect = lambda **kwargs: SimpleNamespace(input_tokens=1000)
             selected = ["AT8", "AT1", "AT5", "AT3"]
             with patch("research.profile_validation.run_company_ai_profile_pilot.load_config",
-                       side_effect=lambda _root, path: new_cfg if path.name == "company_ai_profile_pilot_v5.yaml" else old_cfg):
+                       side_effect=lambda _root, path: new_cfg if path.name == "company_profiling.yaml" else old_cfg):
                 summary = prepare_rerun(root, source, target, contract_id="company_ai_profile_v4",
                                         company_ids=selected, token_client=client)
                 cfg, prompt, schema, selected_manifest, requests = load_prepared(root, target)
@@ -664,7 +678,7 @@ class ResumeTests(unittest.TestCase):
 
     def test_scoped_rerun_keeps_exact_v3_source_and_new_request_identity(self):
         real_root = find_project_root()
-        new_cfg = load_config(real_root, real_root / "config/company_ai_profile_pilot_v4.yaml")
+        new_cfg = load_config(real_root, real_root / "research/profile_validation/config/company_ai_profile_pilot_v4.yaml")
         old_cfg = config() | {"contract_id": "company_ai_profile_v1",
                               "mapping_version": "company_ai_profile_mapping_v1"}
         old_prompt, old_schema = prompt_and_schema()

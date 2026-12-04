@@ -21,7 +21,7 @@ from ai_ecosystem.db.init_db import (
     resolve_database_path,
     resolve_project_path,
 )
-from ai_ecosystem.validation.config import load_validation_config
+from research.retention_validation.config import load_validation_config
 
 
 CAP_PRESSURE_DOMAINS = (

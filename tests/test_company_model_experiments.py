@@ -13,10 +13,10 @@ import yaml
 from scipy import sparse
 from threadpoolctl import threadpool_limits
 
-from ai_ecosystem.calibration.company_modeling_common import load_config, digest, file_hash
-from ai_ecosystem.calibration.company_experiment_features import ExperimentText, NumericBlock, feature_blocks
-from ai_ecosystem.calibration.company_experiment_metrics import choose, operating_points, summary, paired_bootstrap
-from ai_ecosystem.calibration.run_company_model_experiments import fit_predict, verified_freeze, load_experiment_config, compare, evaluate_holdout, diagnostics
+from research.company_model_studies.company_modeling_common import load_config, digest, file_hash
+from research.company_model_studies.company_experiment_features import ExperimentText, NumericBlock, feature_blocks
+from research.company_model_studies.company_experiment_metrics import choose, operating_points, summary, paired_bootstrap
+from research.company_model_studies.run_company_model_experiments import fit_predict, verified_freeze, load_experiment_config, compare, evaluate_holdout, diagnostics
 
 ROOT=Path(__file__).resolve().parents[1]
 

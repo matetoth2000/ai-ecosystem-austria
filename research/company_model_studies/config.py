@@ -30,17 +30,17 @@ class CalibrationConfig:
 def load_calibration_config(project_root: Path | None = None) -> CalibrationConfig:
     """Load and validate the calibration package builder configuration."""
     root = project_root or find_project_root()
-    path = root / "config" / "calibration.yaml"
+    path = root / "research/company_model_studies/config/calibration.yaml"
     if not path.is_file():
         raise FileNotFoundError(f"Missing calibration configuration: {path}")
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(raw, dict):
-        raise ValueError("config/calibration.yaml must contain a mapping")
+        raise ValueError("research/company_model_studies/config/calibration.yaml must contain a mapping")
 
     required = ("package_builder_id", "package_builder_version", "default_sample_id")
     missing = [key for key in required if not str(raw.get(key, "")).strip()]
     if missing:
-        raise ValueError(f"config/calibration.yaml is missing required keys: {', '.join(missing)}")
+        raise ValueError(f"research/company_model_studies/config/calibration.yaml is missing required keys: {', '.join(missing)}")
     try:
         token_limit = int(raw.get("default_max_package_tokens", 50000))
     except (TypeError, ValueError) as error:

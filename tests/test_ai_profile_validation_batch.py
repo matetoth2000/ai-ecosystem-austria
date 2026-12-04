@@ -9,7 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ai_ecosystem.calibration import company_profile_batch_engine as runner
+from research.profile_validation import batch_operations as runner
+from ai_ecosystem.profiling.batch_engine import state_path
 
 
 class FakeBatches:
@@ -102,10 +103,10 @@ class BatchWorkflowTests(unittest.TestCase):
         self.client.batches.fail_create = True
         with self.assertRaises(ConnectionError):
             runner.submit(self.root, self.directory, confirm_paid=True, client=self.client)
-        self.assertEqual(json.loads(runner.state_path(self.directory, self.name).read_text())["phase"], "submitting")
+        self.assertEqual(json.loads(state_path(self.directory, self.name).read_text())["phase"], "submitting")
         with self.assertRaisesRegex(RuntimeError, "reconcile"):
             runner.submit(self.root, self.directory, confirm_paid=True, client=self.client)
-        metadata = json.loads(runner.state_path(self.directory, self.name).read_text())["metadata"]
+        metadata = json.loads(state_path(self.directory, self.name).read_text())["metadata"]
         self.client.batches.remote.append({"id": "batch-recovered", "status": "in_progress",
                                            "input_file_id": "file-1", "metadata": metadata})
         state = runner.reconcile(self.root, self.directory, self.name, client=self.client)
@@ -140,7 +141,7 @@ class BatchWorkflowTests(unittest.TestCase):
         def parsed(raw, package, schema, **kwargs):
             return {"status": "valid", "profile": {}, "derived": {
                 "label": "KEEP" if package["company_id"] == "A" else "EXCLUDE"}}
-        with patch.object(runner, "parse_response", side_effect=parsed):
+        with patch.object(runner.engine, "parse_response", side_effect=parsed):
             summary = runner.ingest(self.root, self.directory, client=self.client)
             repeated = runner.ingest(self.root, self.directory, client=self.client)
         self.assertEqual(summary, repeated)

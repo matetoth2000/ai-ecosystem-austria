@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ai_ecosystem.calibration.company_ai_profile_contract import derive_label, validate_profile
+from ai_ecosystem.profiling.contract import derive_label, validate_profile
 from research.profile_validation.review_validation_failures import (
     DEFAULT_OUTPUT, DEFAULT_RUN, quote_diagnosis, selected_raw_responses,
 )

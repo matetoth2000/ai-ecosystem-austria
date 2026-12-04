@@ -28,7 +28,7 @@ from research.page_annotation_and_retrieval.page_annotation_contract import (
     validate_batch_lines,
 )
 from ai_ecosystem.db.init_db import find_project_root
-from ai_ecosystem.validation.config import load_openai_api_key
+from ai_ecosystem.profiling.credentials import load_openai_api_key
 from research.retention_validation.run_retention_validation import create_openai_client, get_output_text
 
 
@@ -205,7 +205,7 @@ def prepare_run(
         sample_manifest=sample_manifest,
         mode=mode,
     )
-    source_config = config_path or project_root / "config" / "page_annotation.yaml"
+    source_config = config_path or project_root / "research/page_annotation_and_retrieval/config/page_annotation.yaml"
     shutil.copyfile(source_config, run_dir / "config_snapshot.yaml")
     model_inputs = []
     by_id = {item.annotation_item_id: item for item in items}
@@ -665,7 +665,7 @@ def run_sync(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run scorer-v2 page annotation infrastructure")
     parser.add_argument("--project-root", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--config", type=Path, help="Annotation YAML; defaults to config/page_annotation.yaml")
+    parser.add_argument("--config", type=Path, help="Annotation YAML; defaults to research/page_annotation_and_retrieval/config/page_annotation.yaml")
     subparsers = parser.add_subparsers(dest="command", required=True)
     build = subparsers.add_parser("build-batch", help="Build and validate Batch JSONL without submitting it")
     build.add_argument("--run-id", required=True)

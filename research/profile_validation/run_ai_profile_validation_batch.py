@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from ai_ecosystem.db.init_db import find_project_root
-from ai_ecosystem.calibration.company_profile_batch_engine import QUEUE_ALLOWANCE, ingest, reconcile, status, submit, validate_run
+from .batch_operations import QUEUE_ALLOWANCE, ingest, reconcile, status, submit, validate_run
 from .finalize_ai_profile_validation_batch import FINAL_OUTPUT
 
 

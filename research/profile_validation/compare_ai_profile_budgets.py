@@ -15,18 +15,18 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from .pilot_packages import SOURCE_SCORES
-from ai_ecosystem.calibration.company_ai_profile_costs import batch_cost
+from ai_ecosystem.profiling.costs import batch_cost
 from ai_ecosystem.db.init_db import find_project_root, resolve_database_path
-from ai_ecosystem.calibration.company_ai_profile_contract import canonical, prompt_and_schema, quote_match_status
-from ai_ecosystem.calibration.company_ai_profile_packages import (_visible, allocate_profile_candidates,
-                                          load_config, prepare_profile_candidates)
-from ai_ecosystem.calibration.company_ai_profile_tokens import local_tokens
-from ai_ecosystem.calibration.company_modeling_sources import load_sources
+from ai_ecosystem.profiling.contract import canonical, quote_match_status
+from research.profile_validation.resources import prompt_and_schema, load_config
+from ai_ecosystem.profiling.packages import _visible, allocate_profile_candidates, prepare_profile_candidates
+from ai_ecosystem.profiling.tokens import local_tokens
+from research.company_model_studies.company_modeling_sources import load_sources
 
 
 CAPS = (25000, 50000, 100000, 250000)
 DEFAULT_OUTPUT = "data/interim/calibration/ai_profile_budget_analysis/independent_validation_v1"
-CONFIG = "config/company_ai_profile_pilot_v5.yaml"
+CONFIG = "config/company_profiling.yaml"
 REVALIDATED = ("data/interim/calibration/ai_profile_pilot_v6_four_case_fix/"
                "revalidation/quote_edge_whitespace_v2/results")
 PILOT = "data/interim/calibration/ai_profile_pilot_v3_product_priority"

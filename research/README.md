@@ -1,32 +1,51 @@
 # Research workflows
 
-Run these modules from the checkout root with the project environment active.
-The [repository map](../README.md#repository-map-and-preservation-boundaries)
-lists the study directories and example commands. Historical logs use the module
-names in effect when each study ran.
+Run these modules from the checkout root with the documented project environment active. Production stage commands are in the [batch runbook](../docs/run_one_batch.md).
 
-## Why some study code stays under src
-
-The paths below are under `src/ai_ecosystem/calibration/` unless otherwise
-indicated. Both frozen company bundles and the saved study manifests refer to
-this implementation.
-
-| Files | Consumer |
+| Directory | Preserved work |
 |---|---|
-| `build_company_modeling_dataset.py`, `company_modeling_{common,features,groups,preprocessing,sources}.py` | The dataset builder hashes itself and every sibling matching `company_modeling_*.py`. Company inference uses the common functions, evidence loader, feature builder and leakage groups. The frozen text transformer inherits `FoldPreprocessor`. |
-| `company_experiment_features.py`, `company_experiment_metrics.py`, `run_company_model_experiments.py` | The comparison records the `company_experiment_*.py` glob and the runner by name. Both frozen bundles load `ExperimentText` and `NumericBlock` from the features module. |
-| `run_company_model_tuning.py`, `company_tuning_{contract,features,metrics}.py`, `attribution_features.py` | The tuning identity names and hashes these siblings. Inference also calls `valid_checkpoint` and `expanded_lexical`. Feature construction uses attribution tokens and headings. |
-| `run_company_model_cleanup.py`, `company_cleanup_{contract,features,reporting}.py` | The cleanup identity includes all four source files. Both bundles load `FrozenCompanyScorer` from the features module. The selected bundle also loads `CleanGrounded`. |
-| `grounding.py` | The modeling source loader and `notebooks/06_company_calibration_analysis.ipynb` import `ground_lexical_signal`. |
-| `acquisition_pool_sampling.py`, `build_acquisition_pool.py`, `fresh_trial_registration.py` | The registration CLI serves both historical pools and the current trial. The trial uses `register_fresh_trial`, `make_frame` and the pool writer functions. |
-| `score_company_sample.py`, `company_evidence_selection.py` | The operational scorer resolves legacy company membership with `select_companies`. Profile packaging and the historical evidence builder share `calibration_page_sort_key`. The profiling CLI uses the scorer's `sample_company_ids`. |
-| `company_ai_profile_{contract,packages,tokens}.py` | `run_company_profile_batch.py` uses the request contract, package ordering, deduplication and token allocation. Pilot preparation uses the same helpers with older contract versions. |
-| `company_ai_profile_costs.py`, `company_ai_profile_responses.py` | Production preparation estimates Batch cost, reporting prices recorded usage, and ingestion parses and validates responses. The pilot and validation studies call the same implementations. |
-| `company_profile_batch_files.py`, `company_profile_batch_engine.py`, `run_company_profile_batch.py` | The production and study CLIs share immutable file packing, submission locking, reconciliation and ingestion. The engine dispatches validation by saved workflow and understands the finalized validation run's original manifest and split results. |
-| `prompts/company_ai_profile_v{1,2,3,4}.{txt,schema.json}` | `company_ai_profile_contract.prompt_and_schema` resolves files beside the contract module. Production uses v4. Pilot configurations select the earlier versions. |
-| `prompts/company_ai_calibration_v1.txt`, `prompts/page_annotation_v1.txt` | The relocated company calibration and page annotation loaders construct these exact paths from the checkout root. |
-| `../validation/config.py` | The shared Batch engine loads the API key here. The retention studies also load their validation configuration here. |
+| `lexical_page_scoring/` | Historical Markdown-backed page scorer, knowledge bases and LLM review. |
+| `page_annotation_and_retrieval/` | Annotation samples, prompts, locked retrieval and page-model studies. |
+| `retention_validation/` | Historical URL retention validation and diagnostic reports. |
+| `company_model_studies/` | Company calibration, cohort construction, model comparison, tuning, cleanup and bundle migration. |
+| `profile_validation/` | Earlier profiling prompts, token-count experiments, overlap review, validation Batch manifests and holdout reports. |
 
-The `calibration/` and `validation/` initializers identify the import packages.
-Keep saved inputs, bundles, source snapshots and study outputs at their recorded
-paths. Source identities belong to the revision that produced each artifact.
+## Production bundle migration
+
+From the checkout root, activate the constrained Mac Python environment and run the following command once. Both the original private selected bundle and its frozen overlap dataset must be present.
+
+```bash
+PYTHONHASHSEED=0 python -m research.company_model_studies.migrate_selected_model
+```
+
+The tool checks the original completion marker and each named file before deserialization. It maps four serialized class names to inference classes in `ai_ecosystem.company_scoring.model` and writes a new directory at `data/interim/production_models/cleaned_grounded_combined/`. It verifies the frozen overlap inventory, reloads the result and refuses an existing output. For a second verification use `--destination` with a new directory. A fixed Python hash seed makes the fitted sets serialize reproducibly in the documented environment.
+
+| Artifact | Verified SHA-256 |
+|---|---|
+| Original selected `model.joblib` | `a4ffdbd82b373f94df3f167799dc9f4da00d4f00dd137697633580c0629fbe43` |
+| Migrated selected `model.joblib` | `42a2f7507fbb15c5c38f2c21712b95879b1646d2e801bd1af89dc486701cc176` |
+| Frozen overlap dataset manifest | `b5d2bec43dc57b87a28b88fdeaddf822ecba69d6bfc561809966c974e87e8e83` |
+
+The private `migration.json` records the file digests and class mapping. `manifest.json` retains the original training provenance, feature order and aliases. The scorer loads the four context tables from the dataset path in the fitted bundle and verifies their checksums.
+
+## Historical source identities
+
+Use tag `mac-pipeline-verified-20261127` (commit `5ff36b104a3fdcaf6df606810eab24321a5f8bc1`) for the verified Mac pipeline and its original dual-model command. Load original joblib files in a **separate Python process** with that revision's `src/` first on its import path. They refer to the former `ai_ecosystem.calibration` classes. Preserve both originals under `data/interim/calibration/company_model_experiments/company_ai_relevance_cleanup_v3/frozen/` for the private 649-company comparison on Linux.
+
+The company study runners hash named siblings and filename globs. Their implementations remain together under `company_model_studies/`. The saved identities give the following checks against this checkout.
+
+| Study | Evidence and reproduction source |
+|---|---|
+| Cleanup v3 | All 14 source digests match, including the independent verification snapshot. The relocated runner reproduces the saved identity with `python -m research.company_model_studies.run_company_model_cleanup --validate-only`. |
+| Comparison v1 | Four of five current source digests match. The run's private `source_snapshot/` contains the exact five files, including its earlier `run_company_model_experiments.py`. |
+| Tuning v2 | Eight of ten current digests match. Use the private ten-file `source_snapshot/` for its earlier `company_tuning_metrics.py` and `run_company_model_tuning.py`. |
+| Company dataset v1 | Five of six current digests match. The manifest identifies an earlier `company_modeling_sources.py`. An exact Git revision or matching source snapshot for that loader has yet to be established. Use the frozen tables for inference. |
+
+Use the snapshots as an overlay in a separate historical checkout when reproducing those fits. Keep the saved manifests and hash checks in place. The compatibility links under `config/` preserve paths recorded by the company study sources, the calibration notebook, page-model configurations and the lexical knowledge-base configuration. Versioned prompts live with their study, except for the deployed v4 prompt and schema shared with profiling.
+
+To verify the saved independent validation Batch offline from the current checkout:
+
+```bash
+python -m research.profile_validation.run_ai_profile_validation_batch \
+  --run-dir data/interim/calibration/ai_profile_validation_batch_v2_final dry-run
+```

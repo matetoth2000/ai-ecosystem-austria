@@ -91,7 +91,7 @@ def load_annotation_sample_config(
     config_path: Path | None = None,
 ) -> AnnotationSampleConfig:
     root = project_root or find_project_root()
-    path = config_path or root / "config" / "page_annotation_sample.yaml"
+    path = config_path or root / "research/page_annotation_and_retrieval/config/page_annotation_sample.yaml"
     if not path.is_file():
         raise FileNotFoundError(f"Missing page annotation sample configuration: {path}")
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}

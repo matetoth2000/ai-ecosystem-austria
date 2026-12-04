@@ -14,7 +14,7 @@ from pathlib import Path
 from statistics import mean
 from typing import Any, Iterable
 
-from ai_ecosystem.calibration.grounding import normalize_grounding_text
+from research.company_model_studies.grounding import normalize_grounding_text
 from research.page_annotation_and_retrieval.page_annotation_contract import (
     FACETS,
     NOISE_FLAGS,
@@ -797,7 +797,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--qa-version", default=QA_VERSION)
     parser.add_argument("--output-directory", type=Path)
-    parser.add_argument("--config", type=Path, help="Annotation YAML; defaults to config/page_annotation.yaml")
+    parser.add_argument("--config", type=Path, help="Annotation YAML; defaults to research/page_annotation_and_retrieval/config/page_annotation.yaml")
     parser.add_argument("--project-root", type=Path, help=argparse.SUPPRESS)
     return parser
 

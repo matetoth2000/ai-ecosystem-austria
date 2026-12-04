@@ -10,7 +10,7 @@ import re
 
 import pandas as pd
 
-from .company_modeling_common import canonical, digest, file_hash, host
+from ai_ecosystem.evidence.normalization import canonical, digest, file_hash, host
 
 VERSION = 'broad_sector_pool_v1'
 BATCH_SIZE = 100

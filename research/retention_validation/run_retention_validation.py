@@ -19,7 +19,8 @@ from ai_ecosystem.db.init_db import (
     load_config,
     resolve_database_path,
 )
-from ai_ecosystem.validation.config import load_openai_api_key, load_validation_config
+from ai_ecosystem.profiling.credentials import load_openai_api_key
+from research.retention_validation.config import load_validation_config
 
 
 FIRM_RELEVANCE_LABELS = ("very_low", "low", "medium", "high", "very_high")

@@ -11,7 +11,7 @@ from ai_ecosystem.db.init_db import find_project_root, resolve_database_path
 from ai_ecosystem.discovery.discovery_utils import get_sample_company_ids, get_sample_domains
 from .acquisition_pool_sampling import DEFAULT_DEVELOPMENT, make_frame
 from .build_acquisition_pool import write_csv, write_json
-from .company_modeling_common import canonical, digest, file_hash, host
+from ai_ecosystem.evidence.normalization import canonical, digest, file_hash, host
 
 VERSION = 'fresh_acquisition_trial_v1'
 

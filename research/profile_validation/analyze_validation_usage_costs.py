@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from ai_ecosystem.calibration.company_ai_profile_costs import usage_cost
+from ai_ecosystem.profiling.costs import usage_cost
 
 import matplotlib
 

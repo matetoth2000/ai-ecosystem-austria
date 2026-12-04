@@ -6,11 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ai_ecosystem.validation.config import (
-    OpenAIAPIKeyMissingError,
-    load_openai_api_key,
-    load_validation_config,
-)
+from ai_ecosystem.profiling.credentials import OpenAIAPIKeyMissingError, load_openai_api_key
+from research.retention_validation.config import load_validation_config
 
 
 def write_validation_config(project_root: Path) -> None:

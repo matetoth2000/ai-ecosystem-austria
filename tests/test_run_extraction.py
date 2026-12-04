@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import call, patch
 
-from ai_ecosystem.calibration.company_modeling_sources import load_sources
+from ai_ecosystem.evidence.sources import load_sources
 from ai_ecosystem.db.init_db import init_database
 from ai_ecosystem.extraction.config import evidence_markdown_path, load_extraction_config
 from ai_ecosystem.extraction.run_extraction import (

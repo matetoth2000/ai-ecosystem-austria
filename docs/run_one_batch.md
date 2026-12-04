@@ -51,7 +51,7 @@ research storage; Git alone does not include them:
 | Input | Required location/condition |
 |---|---|
 | Research database | `database.path` in [config/config.yaml](../config/config.yaml), normally `db/ai_ecosystem.sqlite`; initialized with imported firms, categorized domains and sample-registry tables. Preserve the existing database and transaction sidecars. |
-| Frozen models | Production uses `cleaned_grounded_combined/` under `data/interim/calibration/company_model_experiments/company_ai_relevance_cleanup_v3/frozen/`, including `model.joblib`, `complete.json` and all files listed in the completion marker. Keep both this bundle and `reference_logistic_size/` for private comparisons. |
+| Frozen model | Copy the complete private `data/interim/production_models/cleaned_grounded_combined/` directory, including `model.joblib`, `manifest.json`, `migration.json` and `complete.json`. To produce it once from the original trusted freeze, follow the [migration procedure](../research/README.md#production-bundle-migration). |
 | Frozen scoring context | `data/interim/calibration/company_modeling_datasets/company_ai_relevance_v1/`: `manifest.json`, `config_snapshot.json`, `companies.parquet`, `company_websites.parquet`, `pages.parquet`, `contents.parquet`. The dataset location is embedded in model provenance and its hashes/configuration are checked. |
 | Additional pool-creation inputs | The same development dataset also needs `websites.parquet`; the builder checks the frozen inventory of exactly 649 development companies. Extension needs its saved pool frame and all referenced revision artifacts. |
 | Existing corpus | Preserve `data/raw/html/` and `data/extracted/pages/` files referenced by the database. Later steps add to these directories. New-company scoring does not require historical calibration labels/packages or a new scorer-v1/page-ranker pass. |
@@ -145,13 +145,13 @@ rerun its registration**. For a separately authorized future trial, choose a new
 ID and first preview selection without writing files or database rows:
 
 ```bash
-python -m ai_ecosystem.calibration.build_acquisition_pool trial --sample-id fresh_acquisition_trial_NEXT_v1 --seed 20261119 --target-size 100 --dry-run
+python -m ai_ecosystem.registration.build_acquisition_pool trial --sample-id fresh_acquisition_trial_NEXT_v1 --seed 20261119 --target-size 100 --dry-run
 ```
 
 Then register that exact selection against the current database:
 
 ```bash
-python -m ai_ecosystem.calibration.build_acquisition_pool trial --sample-id fresh_acquisition_trial_NEXT_v1 --seed 20261119 --target-size 100
+python -m ai_ecosystem.registration.build_acquisition_pool trial --sample-id fresh_acquisition_trial_NEXT_v1 --seed 20261119 --target-size 100
 ```
 
 This selects exactly 100 distinct normalized eligible domains by seeded SHA-256
@@ -192,7 +192,7 @@ This is the historical example for a time when neither this pool ID nor its
 artifact directory exists; do not rerun it to process an existing batch.
 
 ```bash
-python -m ai_ecosystem.calibration.build_acquisition_pool create --pool-id independent_validation_v1 --target-size 1500 --seed 20261006
+python -m ai_ecosystem.registration.build_acquisition_pool create --pool-id independent_validation_v1 --target-size 1500 --seed 20261006
 ```
 
 Its purpose is to freeze the eligible frame, select companies and register the
@@ -220,7 +220,7 @@ If the saved pool currently has 1,500 companies and an extension has separately
 been chosen, this requests an absolute total of 1,600, not 1,600 additional firms:
 
 ```bash
-python -m ai_ecosystem.calibration.build_acquisition_pool extend --pool-id independent_validation_v1 --target-size 1600
+python -m ai_ecosystem.registration.build_acquisition_pool extend --pool-id independent_validation_v1 --target-size 1600
 ```
 
 Its purpose is to append companies and new batches using the original frame,
@@ -353,13 +353,12 @@ legacy `extraction_runs.sample_id` receives `--sample`, not this generic
 ## 7. Frozen company scoring
 
 ```bash
-python -m ai_ecosystem.calibration.score_company_sample --sample-id fresh_acquisition_trial_20261119_v1 --selected-only --output data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_selected_v1.csv
+python -m ai_ecosystem.company_scoring.score_company_sample --sample-id fresh_acquisition_trial_20261119_v1 --output data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_selected_v1.csv
 ```
 
 This computes the frozen `cleaned_grounded_combined` score from the registered
 companies' current evidence without training or applying an exclusion cutoff.
-Omit `--selected-only` for the dual-model comparison, which requires both bundles
-and also writes `reference_logistic_size`.
+The production command always uses the selected model. The [research reproduction notes](../research/README.md#historical-source-identities) cover the original dual-model comparison.
 
 **Expected output/completion:** elapsed-time messages report sample resolution,
 model/context loading, source loading, feature preparation and scoring. Normal
@@ -378,7 +377,7 @@ does not establish completion. Preserve/review an existing result and choose a
 new filename such as `fresh_acquisition_trial_20261119_v1_selected_v2.csv` for a repeat.
 The program supports `--database` and `--frozen-directory` overrides, but relocating
 models does not independently relocate the dataset embedded in their provenance.
-The selected-only mode reads that location from `cleaned_grounded_combined`.
+The scorer verifies the context manifest against the migration record and checks the four input tables before building features.
 
 ## 8. Cutoff selection and evidence preparation (offline)
 
@@ -392,7 +391,7 @@ the rounded `-0.102`, reclassify unscored companies as negative, or interpret th
 scenario name as a guaranteed $200 bill.
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 prepare --sample-id fresh_acquisition_trial_20261119_v1 --scores data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_selected_v1.csv --spend-allowance-usd 2.00 --queue-allowance-tokens 1000000000
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 prepare --sample-id fresh_acquisition_trial_20261119_v1 --scores data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_selected_v1.csv --spend-allowance-usd 2.00 --queue-allowance-tokens 1000000000
 ```
 
 This verifies registered membership and score consistency, selects companies,
@@ -450,7 +449,7 @@ remote work; use its existing state and per-file commands below.
 ## 9. Review the prepared run (offline dry-run)
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 dry-run
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 dry-run
 ```
 
 This validates frozen file/request identities and prints the submission summary
@@ -473,7 +472,7 @@ runs. A dry-run is not approval or a guarantee of provider capacity/billing.
 ## 10. Submit the prepared OpenAI Batch jobs (external, paid)
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 submit --confirm-paid
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 submit --confirm-paid
 ```
 
 This first prints the preflight summary, then checks remote jobs, uploads the
@@ -493,14 +492,14 @@ For a multi-file run interrupted after some files were submitted, check status,
 then submit only the still-unsubmitted file (use its actual filename):
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 submit --file batch_0002.jsonl --confirm-paid
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 submit --file batch_0002.jsonl --confirm-paid
 ```
 
 A timeout during Batch creation can have an ambiguous outcome. Do not resubmit or
 edit submission JSON manually; use reconciliation after checking the provider:
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 reconcile --file batch_0001.jsonl
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 reconcile --file batch_0001.jsonl
 ```
 
 This contacts OpenAI and binds a matching remote job. Only after independently
@@ -525,8 +524,8 @@ source .venv/bin/activate
 export TIKTOKEN_CACHE_DIR="$PWD/.cache/tiktoken"
 export RUN_DIR="$PWD/data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1"
 
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir "$RUN_DIR" status
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir "$RUN_DIR" ingest
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir "$RUN_DIR" status
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir "$RUN_DIR" ingest
 ```
 
 Status inspects the saved remote jobs; ingestion downloads terminal outputs/errors,
@@ -552,7 +551,7 @@ separate deliberate paid run; inspect failures and existing job state first.
 Use the terminal setup from step 11 if starting in a fresh session.
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir "$RUN_DIR" report
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir "$RUN_DIR" report
 ```
 
 This joins frozen selection/evidence metadata with saved results and recorded

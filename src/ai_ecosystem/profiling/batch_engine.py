@@ -4,20 +4,18 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from ai_ecosystem.validation.config import load_openai_api_key
-from .company_ai_profile_contract import derive_label, digest, request_body
-from .company_ai_profile_responses import parse_response
-from .company_modeling_common import file_hash
-from .company_profile_batch_files import MAX_FILE_BYTES, MAX_REQUESTS, QUEUE_HEADROOM, atomic_json
+from ai_ecosystem.profiling.credentials import load_openai_api_key
+from .contract import derive_label, digest
+from .run_company_profile_batch import validate_prepared, report
+from .responses import parse_response
+from .batch_files import QUEUE_HEADROOM, atomic_json
 
 
 ACTIVE = {"validating", "in_progress", "finalizing", "cancelling"}
 TERMINAL = {"completed", "failed", "expired", "cancelled"}
-QUEUE_ALLOWANCE = 1_000_000_000  # User-confirmed on 2026-10-20, not API-verified.
 
 
 def as_dict(value: Any) -> dict:
@@ -37,85 +35,12 @@ def read_jsonl(path: Path) -> list[dict]:
         return [json.loads(line) for line in handle if line.strip()]
 
 
-def validate_run(directory: Path) -> tuple[dict, dict[str, dict], dict[str, dict]]:
-    summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
-    if summary.get("workflow") == "scored_company_sample_v1":
-        from .run_company_profile_batch import validate_prepared
-        return validate_prepared(directory)
-    identity = json.loads((directory / "preparation_identity.json").read_text(encoding="utf-8"))
-    if (summary["included"], summary["quarantined"], summary["skipped_no_usable_package"],
-            summary["no_evidence"], summary["unresolved"], summary["reviewed_inclusions"]) != (1081, 2, 1, 416, 0, 64):
-        raise ValueError("Not the finalized 1,081-request run")
-    if summary["submission_blocked"]:
-        raise ValueError("Preparation is blocked from submission")
-    if (summary["contract_id"], summary["mapping_version"], summary["quote_validation_version"]) != (
-            "company_ai_profile_v4", "company_ai_profile_mapping_v4", "quote_edge_whitespace_v2"):
-        raise ValueError("Approved contract changed")
-    config = json.loads((directory / "config_snapshot.json").read_text(encoding="utf-8"))
-    schema = json.loads((directory / "schema_snapshot.json").read_text(encoding="utf-8"))
-    prompt = (directory / "prompt_snapshot.txt").read_text(encoding="utf-8")
-    if (config["model"], config["reasoning_effort"], config["website_evidence_token_cap"],
-            config["max_output_tokens"]) != ("gpt-6-luna", "low", 250000, 8000):
-        raise ValueError("Approved request settings changed")
-    if digest(schema) != identity["schema_sha256"]:
-        raise ValueError("Schema snapshot changed")
-    import hashlib
-    if hashlib.sha256(prompt.encode("utf-8")).hexdigest() != identity["prompt_sha256"]:
-        raise ValueError("Prompt snapshot changed")
-    manifest = {row["company_id"]: row for row in read_jsonl(directory / "company_manifest.jsonl")}
-    if len(manifest) != 1084 or Counter(row["status"] for row in manifest.values()) != {
-            "included": 1081, "quarantined": 2, "skipped_no_usable_package": 1}:
-        raise ValueError("Final company manifest changed")
-    records = {}
-    for path in sorted((directory / "work").glob("*.json")):
-        record = json.loads(path.read_text(encoding="utf-8"))
-        cid = record["company_id"]
-        line = record["batch_line"]
-        body = line["body"]
-        if len(body.get("input", [])) != 2:
-            raise ValueError(f"Invalid model input messages: {cid}")
-        visible = json.loads(body["input"][1]["content"])
-        if (cid in records or record["identity_hash"] != digest(identity)
-                or digest(line["body"]) != record["request_hash"]
-                or visible.get("company_id") != cid or not visible.get("pages")
-                or body != request_body(visible, config, prompt, schema)
-                or manifest[cid]["status"] != "included"
-                or manifest[cid]["split"] != record["split"]
-                or line["custom_id"] != f"independent-v1-{cid}-{record['request_hash'][:16]}"
-                or line["method"] != "POST" or line["url"] != "/v1/responses"
-                or line["body"]["model"] != config["model"]
-                or line["body"]["reasoning"] != {"effort": "low"}
-                or line["body"]["max_output_tokens"] != 8000):
-            raise ValueError(f"Invalid request checkpoint: {path}")
-        records[cid] = record
-    if len(records) != 1081 or set(records) != {cid for cid, row in manifest.items() if row["status"] == "included"}:
-        raise ValueError("Incomplete request checkpoints")
-    files = {Path(item["path"]).name: item for item in summary["files"]}
-    if len(files) != len(summary["files"]):
-        raise ValueError("Duplicate Batch file names")
-    seen = set()
-    total_tokens = 0
-    for name, item in files.items():
-        path = directory / name
-        if (file_hash(path) != item["sha256"] or path.stat().st_size != item["bytes"]
-                or item["bytes"] > MAX_FILE_BYTES or item["requests"] > MAX_REQUESTS):
-            raise ValueError(f"Batch file changed or exceeds limits: {name}")
-        lines = read_jsonl(path)
-        if len(lines) != item["requests"]:
-            raise ValueError(f"Batch line count changed: {name}")
-        file_tokens = 0
-        for line in lines:
-            cid = line["custom_id"].split("-")[2]
-            if cid not in records or line != records[cid]["batch_line"] or cid in seen:
-                raise ValueError(f"Unrecognized or duplicate Batch request: {line['custom_id']}")
-            seen.add(cid)
-            file_tokens += records[cid]["estimated_input_tokens"]
-        if file_tokens != item["estimated_input_tokens"]:
-            raise ValueError(f"Batch token estimate changed: {name}")
-        total_tokens += file_tokens
-    if seen != set(records) or total_tokens != summary["estimated_input_tokens"]:
-        raise ValueError("Batch file coverage or token total changed")
-    return summary, records, files
+def result_location(directory, record):
+    return directory / "results", {}
+
+
+def summarize(directory, summary):
+    return report(directory)
 
 
 def client_for(root: Path):
@@ -161,7 +86,7 @@ def bind_remote(path: Path, state: dict, matches: list[dict]) -> bool:
 
 
 def submit(root: Path, directory: Path, *, file_name: str | None = None,
-           confirm_paid: bool = False, client: Any | None = None) -> list[dict]:
+           confirm_paid: bool = False, client: Any | None = None, validate=validate_prepared) -> list[dict]:
     if not confirm_paid:
         raise ValueError("Paid submission requires --confirm-paid")
     (directory / "submission").mkdir(exist_ok=True)
@@ -171,16 +96,16 @@ def submit(root: Path, directory: Path, *, file_name: str | None = None,
         except BlockingIOError as exc:
             raise RuntimeError("Another local submission is in progress") from exc
         return _submit_locked(root, directory, file_name=file_name,
-                              confirm_paid=confirm_paid, client=client)
+                              confirm_paid=confirm_paid, client=client, validate=validate)
 
 
 def _submit_locked(root: Path, directory: Path, *, file_name: str | None,
-                   confirm_paid: bool, client: Any | None) -> list[dict]:
+                   confirm_paid: bool, client: Any | None, validate) -> list[dict]:
     if not confirm_paid:
         raise ValueError("Paid submission requires --confirm-paid")
-    summary, _, files = validate_run(directory)
-    queue_allowance = summary.get("queue_allowance_tokens", QUEUE_ALLOWANCE)
-    if summary.get("workflow") == "scored_company_sample_v1" and summary["submission_blocked"]:
+    summary, _, files = validate(directory)
+    queue_allowance = summary["queue_allowance_tokens"]
+    if summary.get("submission_blocked"):
         raise ValueError("Submission blocked: " + "; ".join(summary["blockers"]))
     if summary["queue_headroom_tokens"] >= queue_allowance:
         raise ValueError("Estimated queue volume exceeds user-confirmed allowance")
@@ -237,8 +162,8 @@ def _submit_locked(root: Path, directory: Path, *, file_name: str | None,
 
 
 def reconcile(root: Path, directory: Path, name: str, *, confirm_remote_absent: bool = False,
-              client: Any | None = None) -> dict:
-    _, _, files = validate_run(directory)
+              client: Any | None = None, validate=validate_prepared) -> dict:
+    _, _, files = validate(directory)
     if name not in files:
         raise ValueError("Unknown Batch file")
     path = state_path(directory, name)
@@ -256,8 +181,8 @@ def reconcile(root: Path, directory: Path, name: str, *, confirm_remote_absent: 
     return state
 
 
-def status(root: Path, directory: Path, *, client: Any | None = None) -> list[dict]:
-    _, _, files = validate_run(directory)
+def status(root: Path, directory: Path, *, client: Any | None = None, validate=validate_prepared) -> list[dict]:
+    _, _, files = validate(directory)
     if not files:
         return []
     client = client or client_for(root)
@@ -298,12 +223,11 @@ def preserve_download(path: Path, content: str) -> None:
         atomic_text(path, content)
 
 
-def ingest(root: Path, directory: Path, *, client: Any | None = None) -> dict:
-    summary, records, files = validate_run(directory)
-    deployment = summary.get("workflow") == "scored_company_sample_v1"
-    if deployment and not files:
-        from .run_company_profile_batch import report
-        return report(directory)
+def ingest(root: Path, directory: Path, *, client: Any | None = None, validate=validate_prepared,
+           locate=result_location, finish=summarize) -> dict:
+    summary, records, files = validate(directory)
+    if not files:
+        return finish(directory, summary)
     config = json.loads((directory / "config_snapshot.json").read_text(encoding="utf-8"))
     schema = json.loads((directory / "schema_snapshot.json").read_text(encoding="utf-8"))
     client = client or client_for(root)
@@ -338,8 +262,7 @@ def ingest(root: Path, directory: Path, *, client: Any | None = None) -> dict:
             record = records[cid]
             if line != record["batch_line"]:
                 raise ValueError("Result does not match frozen request")
-            destination = directory / ("results" if deployment else
-                                       "selection_results" if record["split"] == "selection" else "holdout_results")
+            destination, fields = locate(directory, record)
             destination.mkdir(exist_ok=True)
             result_path = destination / f"{cid}.json"
             if result_path.exists():
@@ -361,19 +284,7 @@ def ingest(root: Path, directory: Path, *, client: Any | None = None) -> dict:
                                         schema, contract_id=config["contract_id"],
                                         mapping_version=config["mapping_version"])
             atomic_json(result_path, {"company_id": cid,
-                                      **({} if deployment else {"split": record["split"]}), "custom_id": custom_id,
+                                      **fields, "custom_id": custom_id,
                                       "request_hash": record["request_hash"], "batch_id": batch["id"],
                                       "quote_validation_version": summary["quote_validation_version"], **parsed})
-    if deployment:
-        from .run_company_profile_batch import report
-        return report(directory)
-    selection = [json.loads(path.read_text(encoding="utf-8")) for path in
-                 sorted((directory / "selection_results").glob("*.json"))] if (directory / "selection_results").exists() else []
-    holdout_count = len(list((directory / "holdout_results").glob("*.json"))) if (directory / "holdout_results").exists() else 0
-    status_counts = Counter(row["status"] for row in selection)
-    labels = Counter(row["derived"]["label"] for row in selection if row["status"] == "valid")
-    operational = {"expected_requests": summary["included"], "selection_ingested": len(selection),
-                   "holdout_ingested": holdout_count, "selection_statuses": dict(status_counts),
-                   "selection_valid_labels": dict(labels)}
-    atomic_json(directory / "selection_only_summary.json", operational)
-    return operational
+    return finish(directory, summary)

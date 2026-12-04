@@ -15,14 +15,16 @@ import pandas as pd
 import yaml
 
 import test_company_modeling_dataset as dataset_tests
-from ai_ecosystem.calibration.build_company_modeling_dataset import build_dataset
-from ai_ecosystem.calibration.company_cleanup_features import FrozenCompanyScorer, CleanGrounded, CANDIDATES
-from ai_ecosystem.calibration.company_experiment_features import NumericBlock, ExperimentText, feature_blocks
-from ai_ecosystem.calibration.company_modeling_common import file_hash
-from ai_ecosystem.calibration.company_modeling_sources import _domain_evidence, load_sources
-from ai_ecosystem.calibration.company_tuning_features import document_maps, expanded_lexical
-from ai_ecosystem.calibration.score_company_sample import (
-    MODELS, SELECTED_MODEL, main, prepare_inputs, read_context, sample_company_ids, score_sample,
+from research.company_model_studies.build_company_modeling_dataset import build_dataset
+from research.company_model_studies.company_cleanup_features import FrozenCompanyScorer, CleanGrounded, CANDIDATES
+from research.company_model_studies.company_experiment_features import NumericBlock, ExperimentText, feature_blocks
+from ai_ecosystem.evidence.normalization import file_hash
+from ai_ecosystem.company_scoring import model
+from research.company_model_studies.company_modeling_sources import load_sources as historical_sources
+from ai_ecosystem.evidence.sources import _domain_evidence, load_sources
+from research.company_model_studies.company_tuning_features import document_maps, expanded_lexical
+from ai_ecosystem.company_scoring.score_company_sample import (
+    SELECTED_MODEL, main, prepare_inputs, read_context, sample_company_ids, score_sample,
 )
 
 ROOT = dataset_tests.ROOT
@@ -66,7 +68,7 @@ class SampleScoringTests(unittest.TestCase):
         self.assertEqual(sample_company_ids(self.db, 'legacy'), ['C00', 'C01', 'C04'])
 
     def test_unlabeled_sources_need_no_calibration_tables_or_packages(self):
-        expected = load_sources(self.db, self.root, self.config)
+        expected = historical_sources(self.db, self.root, self.config)
         with sqlite3.connect(self.db) as c:
             c.execute('DROP TABLE calibration_results'); c.execute('DROP TABLE calibration_runs')
         config = dict(self.config, package_directory='does-not-exist', calibration_runs=['missing'])
@@ -144,7 +146,7 @@ class SampleScoringTests(unittest.TestCase):
         grounded.aliases = [['computer vision', 'machine learning']]
         fitted['G3'] = grounded; names['G3'] = ['technical']
         result = {}
-        for candidate in MODELS:
+        for candidate in ('reference_logistic_size', SELECTED_MODEL):
             used = CANDIDATES[candidate]
             result[candidate] = FrozenCompanyScorer(LinearProbe(), candidate,
                 {b.removesuffix('_mean'): fitted[b.removesuffix('_mean')] for b in used},
@@ -170,10 +172,22 @@ class SampleScoringTests(unittest.TestCase):
 
     def test_cli_path_scores_new_ids_readonly_and_preserves_output(self):
         frozen = self.root/'frozen'
-        for name, bundle in self.bundles().items():
-            folder = frozen/name; folder.mkdir(parents=True)
-            joblib.dump(bundle, folder/'model.joblib')
-            (folder/'complete.json').write_text(json.dumps({'files': {'model.joblib': file_hash(folder/'model.joblib')}}))
+        original = self.bundles()[SELECTED_MODEL]
+        # Fit only the fixture. The deployed classes receive the same fitted state.
+        fitted = {}
+        for key, transform in original.fitted.items():
+            cls = {'body': model.FrozenText, 'titles': model.FrozenText, 'G3': model.CleanGrounded}.get(key, model.NumericBlock)
+            fitted[key] = cls()
+            fitted[key].__dict__.update(vars(transform))
+        bundle = model.FrozenCompanyScorer(original.model, original.candidate, fitted, original.names, original.provenance)
+        folder = frozen / SELECTED_MODEL
+        folder.mkdir(parents=True)
+        joblib.dump(bundle, folder / 'model.joblib')
+        (folder / 'manifest.json').write_text(json.dumps(original.provenance))
+        migration = {'model_sha256': file_hash(folder / 'model.joblib'),
+                     'context_manifest_sha256': file_hash(self.data / 'manifest.json')}
+        (folder / 'migration.json').write_text(json.dumps(migration))
+        (folder / 'complete.json').write_text(json.dumps({'files': {p.name: file_hash(p) for p in folder.iterdir()}}))
         with sqlite3.connect(self.db) as c:
             c.execute('DROP TABLE calibration_results'); c.execute('DROP TABLE calibration_runs')
             c.execute("INSERT INTO firms(bvd_id,firm_name,normalized_domain) VALUES ('C99','New Research','new.at')")
@@ -185,45 +199,46 @@ class SampleScoringTests(unittest.TestCase):
         log = io.StringIO()
         with patch.object(ExperimentText, 'fit', side_effect=AssertionError('must not fit')), contextlib.redirect_stdout(log):
             result = score_sample('selected', output, database=self.db, root=self.root, frozen_directory=frozen)
-        for stage in ('Sample resolved', 'Frozen models and overlap context loaded',
+        for stage in ('Sample resolved', 'Frozen model and overlap context loaded',
                       'Source evidence loaded', 'Company features prepared',
-                      'Frozen model scored: reference_logistic_size',
                       'Frozen model scored: cleaned_grounded_combined', 'CSV written'):
             self.assertIn(stage, log.getvalue())
         self.assertEqual(result.bvd_id.tolist(), ['C00', 'C02', 'C11', 'C99'])
-        self.assertTrue(np.isfinite(result.loc[result.bvd_id.eq('C99'), list(MODELS)].to_numpy()).all())
+        self.assertTrue(np.isfinite(result.loc[result.bvd_id.eq('C99'), [SELECTED_MODEL]].to_numpy()).all())
         self.assertEqual(before, file_hash(self.db))
-        self.assertTrue(result.loc[result.state.eq('NO_EVIDENCE'), list(MODELS)].isna().all().all())
+        self.assertTrue(result.loc[result.state.eq('NO_EVIDENCE'), [SELECTED_MODEL]].isna().all().all())
         self.assertEqual(list(pd.read_csv(output).columns), list(result.columns))
         with self.assertRaises(FileExistsError):
             score_sample('selected', output, database=self.db, root=self.root, frozen_directory=frozen)
 
-        reference = MODELS[0]
-        (frozen/reference).rename(self.root/'private-reference')
         selected_output = self.root/'selected-only.csv'
-        args = ['score_company_sample', '--sample-id', 'selected', '--selected-only',
+        args = ['score_company_sample', '--sample-id', 'selected',
                 '--database', str(self.db), '--frozen-directory', str(frozen), '--output', str(selected_output)]
         with (patch.object(sys, 'argv', args),
-              patch('ai_ecosystem.calibration.score_company_sample.find_project_root', return_value=self.root),
+              patch('ai_ecosystem.company_scoring.score_company_sample.find_project_root', return_value=self.root),
               contextlib.redirect_stdout(io.StringIO())):
             main()
-        pd.testing.assert_frame_equal(pd.read_csv(selected_output), pd.read_csv(output).drop(columns=reference),
+        pd.testing.assert_frame_equal(pd.read_csv(selected_output), pd.read_csv(output),
                                       check_exact=True)
         self.assertEqual(before, file_hash(self.db))
 
         rejected = self.root/'rejected.csv'
         opts = dict(database=self.db, root=self.root, frozen_directory=frozen)
-        with self.assertRaisesRegex(ValueError, f'Incomplete frozen model: {reference}'):
+        marker = folder / 'complete.json'
+        saved_marker = marker.read_bytes()
+        marker.unlink()
+        with self.assertRaisesRegex(ValueError, 'Incomplete frozen model'):
             score_sample('selected', rejected, **opts)
+        marker.write_bytes(saved_marker)
         table = self.data/'pages.parquet'
         original_table = table.read_bytes()
         table.write_bytes(original_table + b'corrupt')
         with self.assertRaisesRegex(ValueError, 'Frozen overlap context hash mismatch: pages'):
-            score_sample('selected', rejected, selected_only=True, **opts)
-        model = frozen/SELECTED_MODEL/'model.joblib'
-        model.write_bytes(model.read_bytes() + b'corrupt')
+            score_sample('selected', rejected, **opts)
+        model_path = frozen/SELECTED_MODEL/'model.joblib'
+        model_path.write_bytes(model_path.read_bytes() + b'corrupt')
         with self.assertRaisesRegex(ValueError, 'Corrupt checkpoint: .*model.joblib'):
-            score_sample('selected', rejected, selected_only=True, **opts)
+            score_sample('selected', rejected, **opts)
         self.assertFalse(rejected.exists())
 
     def test_missing_file_fails_and_all_no_evidence_is_supported(self):

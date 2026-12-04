@@ -12,18 +12,18 @@ from scipy import sparse
 from threadpoolctl import threadpool_limits
 import yaml
 
-from ai_ecosystem.calibration.company_modeling_common import digest, file_hash
-from ai_ecosystem.calibration.company_modeling_preprocessing import FoldPreprocessor
-from ai_ecosystem.calibration.company_experiment_features import ExperimentText, NumericBlock
-from ai_ecosystem.calibration.company_tuning_contract import (CANDIDATES, Progress, load_config,
+from research.company_model_studies.company_modeling_common import digest, file_hash
+from research.company_model_studies.company_modeling_preprocessing import FoldPreprocessor
+from research.company_model_studies.company_experiment_features import ExperimentText, NumericBlock
+from research.company_model_studies.company_tuning_contract import (CANDIDATES, Progress, load_config,
     load_full_cohort, make_schedule, valid_checkpoint, write_json)
-from ai_ecosystem.calibration.company_tuning_features import (PhraseMatcher, grounded_vocab,
+from research.company_model_studies.company_tuning_features import (PhraseMatcher, grounded_vocab,
     phrase_matrix, pooled_text, saturation_features, expanded_lexical, candidate_matrix,
     document_maps, prepare_features)
-from ai_ecosystem.calibration.company_tuning_metrics import (operational_curve, select_inner,
+from research.company_model_studies.company_tuning_metrics import (operational_curve, select_inner,
     paired_uncertainty, aggregate_outer)
-from ai_ecosystem.calibration.run_company_model_tuning import run, fit_candidate
-from ai_ecosystem.calibration.run_company_model_experiments import fit_predict
+from research.company_model_studies.run_company_model_tuning import run, fit_candidate
+from research.company_model_studies.run_company_model_experiments import fit_predict
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -250,7 +250,7 @@ class TuningWorkflowTests(unittest.TestCase):
                 calls.append(1)
                 if len(calls) == 3: raise RuntimeError('injected interruption before next fit')
                 return fit_candidate(*args, **kwargs)
-            with patch('ai_ecosystem.calibration.run_company_model_tuning.fit_candidate', side_effect=interrupted):
+            with patch('research.company_model_studies.run_company_model_tuning.fit_candidate', side_effect=interrupted):
                 with self.assertRaisesRegex(RuntimeError, 'injected interruption'): run(path)
             output = root/'experiment'
             old = {str(p): file_hash(p) for p in (output/'fits').glob('*/predictions.parquet')}

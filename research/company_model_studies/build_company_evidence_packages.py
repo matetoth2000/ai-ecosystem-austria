@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from statistics import median
 from typing import Any, Iterable
-from ai_ecosystem.calibration.company_evidence_selection import CompanyRecord, calibration_page_sort_key, select_companies
+from ai_ecosystem.evidence.selection import CompanyRecord, calibration_page_sort_key, select_companies
 
 from research.company_model_studies.config import CalibrationConfig, load_calibration_config
 from ai_ecosystem.db.init_db import find_project_root, init_database, load_config, resolve_database_path, resolve_project_path

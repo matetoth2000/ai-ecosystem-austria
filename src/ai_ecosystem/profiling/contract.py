@@ -10,8 +10,6 @@ import jsonschema
 
 
 PROMPT_DIR = Path(__file__).parent / "prompts"
-PROMPT_PATH = PROMPT_DIR / "company_ai_profile_v1.txt"
-SCHEMA_PATH = PROMPT_DIR / "company_ai_profile_v1.schema.json"
 CONTRACT_VERSION = "company_ai_profile_v1"
 MAPPING_VERSION = "company_ai_profile_mapping_v1"
 REVISED_CONTRACT_VERSION = "company_ai_profile_v2"
@@ -37,12 +35,16 @@ def digest(value: Any) -> str:
     return hashlib.sha256(canonical(value).encode("utf-8")).hexdigest()
 
 
-def prompt_and_schema(contract_id: str = CONTRACT_VERSION) -> tuple[str, dict]:
-    if contract_id not in {CONTRACT_VERSION, REVISED_CONTRACT_VERSION, *SCOPED_CONTRACTS}:
-        raise ValueError(f"Unsupported profile contract: {contract_id}")
-    stem = PROMPT_DIR / contract_id
+def read_prompt(directory: Path, contract_id: str) -> tuple[str, dict]:
+    stem = directory / contract_id
     return stem.with_suffix(".txt").read_text(encoding="utf-8"), json.loads(
         stem.with_suffix(".schema.json").read_text(encoding="utf-8"))
+
+
+def prompt_and_schema(contract_id: str = PILOT_FIX_CONTRACT_VERSION) -> tuple[str, dict]:
+    if contract_id != PILOT_FIX_CONTRACT_VERSION:
+        raise ValueError(f"Unsupported production profile contract: {contract_id}")
+    return read_prompt(PROMPT_DIR, contract_id)
 
 
 def request_body(package: dict, config: dict, prompt: str, schema: dict) -> dict:
