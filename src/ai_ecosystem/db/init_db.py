@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -11,7 +12,13 @@ import yaml
 
 
 def find_project_root() -> Path:
-    """Return the repository root containing the project config file."""
+    """Use the installed runtime's data root or discover the source checkout."""
+    configured = os.environ.get("AI_ECOSYSTEM_ROOT")
+    if configured is not None:
+        root = Path(configured)
+        if not root.is_absolute() or not (root / "config/config.yaml").is_file():
+            raise ValueError("AI_ECOSYSTEM_ROOT must be an absolute directory containing config/config.yaml")
+        return root.resolve()
     current = Path(__file__).resolve()
     for parent in current.parents:
         if (parent / "config" / "config.yaml").is_file():
