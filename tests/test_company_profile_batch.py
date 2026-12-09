@@ -18,8 +18,7 @@ from ai_ecosystem.profiling import batch_engine as engine
 from ai_ecosystem.profiling.contract import canonical, prompt_and_schema, request_body
 from ai_ecosystem.profiling.packages import load_config, package_company
 from ai_ecosystem.evidence.sources import load_sources
-from test_ai_profile_validation_batch import FakeBatches, FakeFiles
-from company_profile_fixtures import profile, response
+from company_profile_fixtures import FakeBatches, FakeFiles, profile, response
 
 ROOT = Path(__file__).resolve().parents[1]
 

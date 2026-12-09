@@ -1,0 +1,41 @@
+name: Linux production runtime
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  installed-wheel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            src
+            config
+            constraints
+            tests
+            tools/linux
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build and install wheel
+        shell: bash
+        run: |
+          test "$(uname -m)" = aarch64
+          python -m venv /var/tmp/build-env
+          /var/tmp/build-env/bin/pip install pip==25.3 setuptools==80.9.0 wheel==0.45.1
+          SOURCE_DATE_EPOCH=1770000000 /var/tmp/build-env/bin/pip wheel --no-build-isolation --no-deps -w dist .
+          python -m venv /var/tmp/runtime
+          /var/tmp/runtime/bin/pip install pip==25.3 setuptools==80.9.0
+          /var/tmp/runtime/bin/pip install --only-binary=:all: -c constraints/linux-debian12-arm64-py311.txt 'dist/ai_ecosystem_austria-0.1.0-py3-none-any.whl[pipeline]'
+          /var/tmp/runtime/bin/pip check
+      - name: Populate public tokenizer cache
+        shell: bash
+        run: |
+          mkdir -p /var/tmp/tokenizer
+          cd /var/tmp/tokenizer
+          curl --fail --silent --show-error --retry 3 https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken -o fb374d419588a4632f3f557e76b4b70aebbca790
+          echo '446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d  fb374d419588a4632f3f557e76b4b70aebbca790' | sha256sum --check
+      - name: Run installed production fixtures offline
+        run: sh tools/linux/check_ci.sh /var/tmp/runtime /var/tmp/tokenizer

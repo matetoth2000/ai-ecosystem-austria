@@ -62,8 +62,8 @@ it does not freeze unrelated installed packages. Constraints do not install
 unused packages. Numerical pins match the saved frozen-model metadata. Pinned
 build tooling and `--no-build-isolation` avoid a separate unconstrained editable
 build environment. This requires package-index access; it is not an offline
-wheelhouse or a hash-locked supply-chain artifact. Other Python versions,
-architectures and Linux/cloud environments are unverified. Experiment-resume
+wheelhouse or a hash-locked supply-chain artifact. For the Debian 12 arm64 wheel,
+private inputs and offline acceptance results, see the [Linux runtime guide](docs/linux_runtime.md). Experiment-resume
 contracts also compare the original Python build string, not just package pins.
 
 Token-budget preparation/tests also need tiktoken's `o200k_base` encoding data.
@@ -277,5 +277,5 @@ blocked during tests/parity; outputs were temporary. Five saved-artifact regress
 checks ran because the local company dataset and validation selection/recovery/
 usage/holdout artifacts were available; they are not self-contained public-data
 tests. See the [verification record](docs/project_status.md#2026-11-11-reproducible-installation-and-dependency-verification).
-No live batch or Linux/cloud execution was tested. Installation verification does
+That November check ran on the Mac. Installation verification does
 not establish acquisition runtime or disk capacity for an overnight trial.
