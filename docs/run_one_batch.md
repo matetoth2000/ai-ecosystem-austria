@@ -60,9 +60,8 @@ research storage; Git alone does not include them:
 **Retry/overwrite:** activation and package inspection can be repeated. Do not
 recreate the research database to fix missing artifacts. There is no combined
 preflight command that certifies all prerequisites. The reference constraints
-preserve saved numerical-library versions, but do not establish Linux or other
-Python-build compatibility; keep original versions and paths when reproducing
-results. See the [preservation map](../README.md#repository-map-and-preservation-boundaries).
+preserve the Mac numerical-library versions. For the installed Debian arm64
+wheel, use the [Linux runtime guide](linux_runtime.md). See the [preservation map](../README.md#repository-map-and-preservation-boundaries).
 
 ### Legacy discovery inventory migration
 

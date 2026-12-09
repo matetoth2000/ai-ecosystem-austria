@@ -11,41 +11,7 @@ from unittest.mock import patch
 
 from research.profile_validation import batch_operations as runner
 from ai_ecosystem.profiling.batch_engine import state_path
-
-
-class FakeBatches:
-    def __init__(self):
-        self.remote = []
-        self.creates = 0
-        self.fail_create = False
-
-    def list(self, **kwargs):
-        return SimpleNamespace(data=self.remote, has_more=False)
-
-    def create(self, **kwargs):
-        self.creates += 1
-        if self.fail_create:
-            raise ConnectionError("ambiguous timeout")
-        row = {"id": f"batch-{self.creates}", "status": "validating",
-               "input_file_id": kwargs["input_file_id"], "metadata": kwargs["metadata"]}
-        self.remote.append(row)
-        return row
-
-    def retrieve(self, batch_id):
-        return next(row for row in self.remote if row["id"] == batch_id)
-
-
-class FakeFiles:
-    def __init__(self):
-        self.uploads = 0
-        self.contents = {}
-
-    def create(self, **kwargs):
-        self.uploads += 1
-        return {"id": f"file-{self.uploads}"}
-
-    def content(self, file_id):
-        return SimpleNamespace(text=self.contents[file_id])
+from company_profile_fixtures import FakeBatches, FakeFiles
 
 
 class BatchWorkflowTests(unittest.TestCase):
