@@ -19,7 +19,7 @@ from ai_ecosystem.acquisition.run_acquisition import AcquisitionConfig, acquire_
 from ai_ecosystem.db.init_db import ensure_acquisition_schema, init_database
 from test_html_fetcher import FakeResponse, FakeSession
 from test_run_acquisition import (
-    insert_discovered, insert_sample, run_quietly, successful_result, write_temp_config,
+    fetch_successful_html, insert_discovered, insert_sample, run_quietly, successful_result, write_temp_config,
 )
 
 
@@ -46,10 +46,7 @@ class AcquisitionPerformanceTest(unittest.TestCase):
             root = Path(directory)
             database, candidates = self.fixture(root, 80)
 
-            def fetch(candidate, _root, run, *_args):
-                return successful_result(candidate, run)
-
-            with patch(f"{MODULE}.fetch_candidate_page", side_effect=fetch) as fetched:
+            with patch(f"{MODULE}.fetch_candidate_page", side_effect=fetch_successful_html) as fetched:
                 with patch(f"{MODULE}.ensure_acquisition_schema", wraps=ensure_acquisition_schema) as schema:
                     first = run_quietly("sample", "discovered", max_workers=20, project_root=root)
                     self.assertEqual(schema.call_count, 1)
@@ -103,7 +100,7 @@ class AcquisitionPerformanceTest(unittest.TestCase):
                 future.result()
                 return future
 
-            with patch(f"{MODULE}.fetch_candidate_page", side_effect=lambda c, r, run, *args: successful_result(c, run)):
+            with patch(f"{MODULE}.fetch_candidate_page", side_effect=fetch_successful_html):
                 with patch.object(ThreadPoolExecutor, "submit", interrupted_submit):
                     with self.assertRaises(KeyboardInterrupt):
                         run_quietly("sample", "discovered", project_root=root)

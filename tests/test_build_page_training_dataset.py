@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from ai_ecosystem.calibration.build_page_training_dataset import (
+from research.page_annotation_and_retrieval.build_page_training_dataset import (
     FORBIDDEN_PREDICTIVE_COLUMNS,
     PageTrainingDatasetConfig,
     _restricted_targets,
     build_dataset,
     canonical_json,
 )
-from ai_ecosystem.calibration.page_annotation_contract import FACETS, NOISE_FLAGS
+from research.page_annotation_and_retrieval.page_annotation_contract import FACETS, NOISE_FLAGS
 
 
 def annotation(page_id: int) -> dict:

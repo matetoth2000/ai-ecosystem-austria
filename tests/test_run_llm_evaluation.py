@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ai_ecosystem.scoring.run_llm_evaluation import (
+from research.lexical_page_scoring.run_llm_evaluation import (
     response_schema,
     run_llm_evaluation,
     validate_model_output,
@@ -161,7 +161,9 @@ class RunLLMEvaluationTest(unittest.TestCase):
         self.assertTrue((output_dir / "evaluation_summary.md").is_file())
         self.assertIn("Review each page", client.calls[0]["input"][0]["content"])
         self.assertIn("Useful services evidence", client.calls[0]["input"][1]["content"])
-        self.assertIn("Milestone 4.5", (self.root / "docs" / "project_status.md").read_text(encoding="utf-8"))
+        status = (self.root / "docs" / "project_status.md").read_text(encoding="utf-8")
+        self.assertIn("Milestone 4.5", status)
+        self.assertIn("python -m research.lexical_page_scoring.run_llm_evaluation", status)
 
     def test_resume_skips_successful_pages_and_retries_missing(self) -> None:
         evaluation_dir = write_package(self.root, page_count=2)

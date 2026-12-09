@@ -9,7 +9,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from ai_ecosystem.db.init_db import init_database
-from ai_ecosystem.scoring.run_scoring import run_scoring, select_scoring_candidates
+from research.lexical_page_scoring.run_scoring import run_scoring, select_scoring_candidates
 
 
 def write_temp_config(project_root: Path) -> None:

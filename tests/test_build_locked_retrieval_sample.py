@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ai_ecosystem.calibration.build_locked_retrieval_sample import build_locked_sample
-from ai_ecosystem.calibration.build_page_annotation_sample import PageCandidate
+from research.page_annotation_and_retrieval.build_locked_retrieval_sample import build_locked_sample
+from research.page_annotation_and_retrieval.build_page_annotation_sample import PageCandidate
 
 
 class FakeConnection:
@@ -90,11 +90,11 @@ class BuildLockedRetrievalSampleTest(unittest.TestCase):
             rows = [{"scraped_page_id": 1}, {"scraped_page_id": 2}, {"scraped_page_id": 3}]
             with (
                 patch(
-                    "ai_ecosystem.calibration.build_locked_retrieval_sample.load_usable_pages_by_domain",
+                    "research.page_annotation_and_retrieval.build_locked_retrieval_sample.load_usable_pages_by_domain",
                     return_value={"example.test": rows},
                 ),
                 patch(
-                    "ai_ecosystem.calibration.build_locked_retrieval_sample.build_page_candidates",
+                    "research.page_annotation_and_retrieval.build_locked_retrieval_sample.build_page_candidates",
                     return_value=[page(1, "a"), page(2, "b")],
                 ),
             ):

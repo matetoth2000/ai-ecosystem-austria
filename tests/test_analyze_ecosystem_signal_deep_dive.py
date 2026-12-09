@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ai_ecosystem.db.init_db import init_database
-from ai_ecosystem.validation.analyze_ecosystem_signal_deep_dive import analyze_ecosystem_signal_deep_dive
+from research.retention_validation.analyze_ecosystem_signal_deep_dive import analyze_ecosystem_signal_deep_dive
 
 
 def write_temp_config(project_root: Path) -> None:
@@ -225,7 +225,7 @@ class EcosystemSignalDeepDiveTest(unittest.TestCase):
                 before_count = connection.execute("SELECT COUNT(*) FROM retention_validation_results").fetchone()[0]
 
             with patch(
-                "ai_ecosystem.validation.analyze_ecosystem_signal_deep_dive.find_project_root",
+                "research.retention_validation.analyze_ecosystem_signal_deep_dive.find_project_root",
                 return_value=project_root,
             ):
                 result = analyze_ecosystem_signal_deep_dive(run_id=run_id)
@@ -258,7 +258,7 @@ class EcosystemSignalDeepDiveTest(unittest.TestCase):
             write_temp_config(project_root)
             init_database(project_root)
             with patch(
-                "ai_ecosystem.validation.analyze_ecosystem_signal_deep_dive.find_project_root",
+                "research.retention_validation.analyze_ecosystem_signal_deep_dive.find_project_root",
                 return_value=project_root,
             ):
                 with self.assertRaisesRegex(ValueError, "No retention validation run found"):

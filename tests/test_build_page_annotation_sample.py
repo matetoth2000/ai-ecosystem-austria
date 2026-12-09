@@ -6,12 +6,12 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from ai_ecosystem.calibration.annotation_sample_config import (
+from research.page_annotation_and_retrieval.annotation_sample_config import (
     AnnotationSampleConfig,
     CalibrationSource,
     PageAllocation,
 )
-from ai_ecosystem.calibration.build_page_annotation_sample import (
+from research.page_annotation_and_retrieval.build_page_annotation_sample import (
     CompanyCandidate,
     PageCandidate,
     assign_domain_grouped_splits,

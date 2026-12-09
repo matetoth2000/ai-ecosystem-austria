@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from ai_ecosystem.calibration.page_annotation_contract import (
+from research.page_annotation_and_retrieval.page_annotation_contract import (
     FACETS,
     NOISE_FLAGS,
     annotation_schema,
@@ -20,7 +20,7 @@ from ai_ecosystem.calibration.page_annotation_contract import (
     validate_batch_lines,
     validate_model_input,
 )
-from ai_ecosystem.calibration.run_page_annotation import (
+from research.page_annotation_and_retrieval.run_page_annotation import (
     build_batch,
     ingest_batch,
     retry_failed_requests,
@@ -104,12 +104,13 @@ class PageAnnotationRunnerTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / "config").mkdir(parents=True)
-        (self.root / "src" / "ai_ecosystem" / "calibration" / "prompts").mkdir(parents=True)
+        (self.root / "research" / "page_annotation_and_retrieval" / "prompts").mkdir(parents=True)
         (self.root / "data" / "sample").mkdir(parents=True)
         (self.root / "data" / "pages").mkdir(parents=True)
         (self.root / "db").mkdir()
         (self.root / "config" / "config.yaml").write_text("database:\n  path: db/test.sqlite\n", encoding="utf-8")
-        (self.root / "config" / "page_annotation.yaml").write_text(
+        (self.root / "research/page_annotation_and_retrieval/config").mkdir(parents=True, exist_ok=True)
+        (self.root / "research/page_annotation_and_retrieval/config/page_annotation.yaml").write_text(
             "\n".join(
                 [
                     "annotation_id: scorer_v2_page_annotation",
@@ -136,8 +137,8 @@ class PageAnnotationRunnerTest(unittest.TestCase):
             + "\n",
             encoding="utf-8",
         )
-        source_prompt = Path(__file__).parents[1] / "src" / "ai_ecosystem" / "calibration" / "prompts" / "page_annotation_v1.txt"
-        (self.root / "src" / "ai_ecosystem" / "calibration" / "prompts" / source_prompt.name).write_text(
+        source_prompt = Path(__file__).parents[1] / "research" / "page_annotation_and_retrieval" / "prompts" / "page_annotation_v1.txt"
+        (self.root / "research" / "page_annotation_and_retrieval" / "prompts" / source_prompt.name).write_text(
             source_prompt.read_text(encoding="utf-8"), encoding="utf-8"
         )
         markdowns = ["machine learning systems", "x" * 25_000]
@@ -253,7 +254,7 @@ class PageAnnotationRunnerTest(unittest.TestCase):
     def test_build_batch_accepts_an_explicit_annotation_config(self) -> None:
         alternate = self.root / "config" / "alternate.yaml"
         alternate.write_text(
-            (self.root / "config" / "page_annotation.yaml")
+            (self.root / "research/page_annotation_and_retrieval/config/page_annotation.yaml")
             .read_text(encoding="utf-8")
             .replace("sample_id: scorer_v2_page_annotation_v1", "sample_id: alternate_sample")
             .replace("sample_directory: data/sample", "sample_directory: data/alternate"),

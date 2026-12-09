@@ -1,5 +1,8 @@
 # Company Calibration Methodology
 
+Historical command examples use the package layout at the time of the study. For current commands and reproduction sources, see the [research guide](../research/README.md) and [batch runbook](run_one_batch.md).
+
+
 Milestone 5 is calibration-first. Company-level LLM calibration and page-model
 experiments are complete through 5.8g. The current direction, agreed on
 2026-09-12, is company AI-promise modeling before further page-ranker development.

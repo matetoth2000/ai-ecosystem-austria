@@ -3044,3 +3044,17 @@ training, or pipeline execution was performed.
   against an invoice.
 - Updated the return-later walkthrough with the Mac environment activation,
   tokenizer cache and run directory for a fresh terminal.
+
+## 2026-12-03: Milestone 6.1c.4 — Accepted domain registry state
+
+During verification, invoking `ai_ecosystem.ingestion.categorize_domains --help` ran the categorizer against the research database. It rewrote `updated_at` on all **146,303** rows of `domains`, recalculated the count, category and exclusion fields, and set `primary_bvd_id` and `primary_firm_name` to NULL. The pre-run row values were not verified. The project owner accepted the current table as the working state and directed that both primary fields remain NULL. No database restoration or repair was performed.
+
+## 2026-12-04 — Milestone 6.1c.4 production-stage verification
+
+- The six production entry points now live under `registration/`, `discovery/`, `acquisition/`, `extraction/`, `company_scoring/` and `profiling/`. The [runbook](run_one_batch.md) lists the commands. The [research reproduction notes](../research/README.md) identify the Mac source tag, private model checksums and historical source snapshots.
+- The corrected Mac verifier calls the six named entry points in a temporary project with its own default database. The macOS sandbox confines writes to temporary storage and blocks network access. The six help checks passed. The full offline suite passed **377 tests, zero failures, errors or skips**, including the private regression checks and two new migration tests.
+- All six stages ran together on a disposable fixture with research and the retired calibration imports blocked. The fixture registered 100 companies, discovered, fetched and extracted one page, and selected one company. Mock Batch submission, status, ingestion and reporting left the deliberately missing response visibly unresolved.
+- A second migration reproduced the private production bundle byte for byte. The original and migrated selected models agreed exactly on the same 649 companies, including 476 numeric scores and 173 unscored positions. Both original private scorers loaded using the tagged Mac code.
+- The saved Mac trial replay used a disposable database clone. All 100 score rows matched in order across every retained field. The five selected IDs, company manifest and complete request JSONL matched the saved preparation byte for byte. The new preparation resumed through the CLI. A copy of the historical preparation resumed through the same preparation function with its original read-only evidence root and the disposable database.
+- All three reports regenerated from the copied preparation matched the saved files byte for byte. For a newly prepared run, the JSON report recorded the new Batch-file path. At the same temporary run path the tagged and current implementations produced byte-identical JSON, Markdown and CSV reports. The selected-only CSV and temporary evidence root changed the score-file and source hashes respectively.
+- The cleanup-v3 identity and its 14-file source snapshot matched. The comparison and tuning snapshots matched all five and ten recorded digests respectively. The validation Batch dry-run verified 1,081 requests (865 selection, 216 holdout). The earlier company dataset loader remains the one unmatched source among six recorded files.

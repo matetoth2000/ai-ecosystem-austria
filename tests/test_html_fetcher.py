@@ -18,6 +18,7 @@ from ai_ecosystem.acquisition.html_fetcher import (
     fetch_candidate_page,
     html_storage_path,
     normalized_url_hash,
+    save_compressed_html,
     select_candidate_pages,
     upsert_scraped_page,
 )
@@ -194,7 +195,6 @@ class HtmlFetcherTest(unittest.TestCase):
                     language="en",
                     word_count_estimate=1,
                     redirect_count=0,
-                    retained_at_discovery=1,
                     acquisition_run_id="old_run",
                 )
                 upsert_scraped_page(connection, result)
@@ -202,6 +202,7 @@ class HtmlFetcherTest(unittest.TestCase):
 
             candidate = CandidatePage(candidate_page_id, None, "example.com", "https://www.example.com/", "https://example.com", None)
             logger = logging.getLogger("test_skip_existing")
+            save_compressed_html(project_root / result.html_path, b"<html/>")
             with patch("ai_ecosystem.acquisition.html_fetcher.fetch_candidate_page") as fetch_mock:
                 skipped = acquire_one_candidate(
                     db_path,
@@ -248,7 +249,6 @@ class HtmlFetcherTest(unittest.TestCase):
                     language="en",
                     word_count_estimate=1,
                     redirect_count=0,
-                    retained_at_discovery=1,
                     acquisition_run_id="old_run",
                 )
                 upsert_scraped_page(connection, old_result)
@@ -273,11 +273,11 @@ class HtmlFetcherTest(unittest.TestCase):
                 language="en",
                 word_count_estimate=2,
                 redirect_count=0,
-                retained_at_discovery=1,
                 acquisition_run_id="new_run",
             )
             candidate = CandidatePage(candidate_page_id, None, "example.com", "https://www.example.com/", "https://example.com", None)
             logger = logging.getLogger("test_force_refresh")
+            save_compressed_html(project_root / "data/raw/html/example.com/old.html.gz", b"<html/>")
             with patch("ai_ecosystem.acquisition.html_fetcher.fetch_candidate_page", return_value=new_result) as fetch_mock:
                 acquired = acquire_one_candidate(
                     db_path,
@@ -348,7 +348,6 @@ class HtmlFetcherTest(unittest.TestCase):
                     language="en",
                     word_count_estimate=1,
                     redirect_count=0,
-                    retained_at_discovery=1,
                     acquisition_run_id="retained_run",
                 )
                 discovered_result = FetchResult(
@@ -370,7 +369,6 @@ class HtmlFetcherTest(unittest.TestCase):
                     language="en",
                     word_count_estimate=2,
                     redirect_count=0,
-                    retained_at_discovery=1,
                     acquisition_run_id="discovered_run",
                 )
                 upsert_scraped_page(connection, retained_result)
@@ -394,22 +392,6 @@ class HtmlFetcherTest(unittest.TestCase):
                 html_storage_path(project_root, "foo.com", "https://www.foo.com/"),
             )
 
-    def test_select_candidate_pages_uses_retained_scope_from_candidate_pages(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            project_root = Path(tmp_dir)
-            write_temp_config(project_root)
-            db_path = init_database(project_root)
-            with sqlite3.connect(db_path) as connection:
-                connection.row_factory = sqlite3.Row
-                candidate_page_id = insert_candidate(connection)
-                selected = select_candidate_pages(connection, None, "retained")
-
-            self.assertEqual(len(selected), 1)
-            self.assertEqual(selected[0].candidate_page_id, candidate_page_id)
-            self.assertIsNone(selected[0].discovered_page_id)
-            self.assertEqual(selected[0].page_type_guess, "homepage")
-            self.assertEqual(selected[0].priority, 8)
-
     def test_select_candidate_pages_uses_discovered_scope_and_deduplicates_methods(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_root = Path(tmp_dir)
@@ -422,7 +404,7 @@ class HtmlFetcherTest(unittest.TestCase):
                     "UPDATE candidate_pages SET discovery_run_id = 'run_scope' WHERE id = ?",
                     (candidate_page_id,),
                 )
-                retained_discovered_id = connection.execute(
+                connection.execute(
                     """
                     INSERT INTO discovered_pages (
                         domain,
@@ -439,16 +421,16 @@ class HtmlFetcherTest(unittest.TestCase):
                         'example.com',
                         'https://example.com',
                         'https://example.com',
-                        'homepage',
-                        'homepage',
+                        'sitemap',
+                        'products',
                         8,
                         0,
                         1,
                         'run_scope'
                     )
                     """
-                ).lastrowid
-                connection.execute(
+                )
+                homepage_discovered_id = connection.execute(
                     """
                     INSERT INTO discovered_pages (
                         domain,
@@ -466,16 +448,16 @@ class HtmlFetcherTest(unittest.TestCase):
                         'example.com',
                         'https://example.com',
                         'https://example.com',
-                        'sitemap',
-                        'products',
-                        6,
+                        'homepage',
+                        'homepage',
+                        10,
                         0,
                         0,
                         'duplicate',
-                        'run_scope'
+                        'other_run'
                     )
                     """
-                )
+                ).lastrowid
                 discarded_discovered_id = connection.execute(
                     """
                     INSERT INTO discovered_pages (
@@ -508,8 +490,8 @@ class HtmlFetcherTest(unittest.TestCase):
 
             self.assertEqual(len(selected), 2)
             by_url = {candidate.normalized_url: candidate for candidate in selected}
-            self.assertEqual(by_url["https://example.com"].candidate_page_id, candidate_page_id)
-            self.assertEqual(by_url["https://example.com"].discovered_page_id, retained_discovered_id)
+            self.assertIsNone(by_url["https://example.com"].candidate_page_id)
+            self.assertEqual(by_url["https://example.com"].discovered_page_id, homepage_discovered_id)
             self.assertEqual(by_url["https://example.com"].page_type_guess, "homepage")
             self.assertEqual(by_url["https://example.com/news"].candidate_page_id, None)
             self.assertEqual(by_url["https://example.com/news"].discovered_page_id, discarded_discovered_id)

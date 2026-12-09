@@ -1,7 +1,7 @@
 import unittest
 from collections import Counter
 
-from ai_ecosystem.calibration.analyze_validation_selection import (
+from research.profile_validation.analyze_validation_selection import (
     CANDIDATES, MODELS, RUN, build_rows, candidate, summarize, wilson,
 )
 

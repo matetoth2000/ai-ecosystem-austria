@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ai_ecosystem.calibration.run_company_calibration import (
+from research.company_model_studies.run_company_calibration import (
     load_prompt,
     run_company_calibration,
     validate_model_output,
@@ -49,9 +49,10 @@ class CompanyCalibrationRunnerTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
         (self.root / "config").mkdir(parents=True); (self.root / "config" / "config.yaml").write_text("database:\n  path: db/test.sqlite\n", encoding="utf-8")
-        (self.root / "config" / "calibration.yaml").write_text("\n".join(["package_builder_id: builder", "package_builder_version: v1", "default_sample_id: pilot_v0_2", "default_scoring_run_id: scoring", "default_max_package_tokens: 50000", "openai:", "  default_model: gpt-5.6-luna", "  default_reasoning_effort: low", "  pricing:", "    gpt-5.6-luna:", "      input_per_million: 0.2", "      cached_input_per_million: 0.02", "      output_per_million: 1.2"]), encoding="utf-8")
-        prompt_dir = self.root / "src" / "ai_ecosystem" / "calibration" / "prompts"; prompt_dir.mkdir(parents=True)
-        source_prompt = Path(__file__).parents[1] / "src" / "ai_ecosystem" / "calibration" / "prompts" / "company_ai_calibration_v1.txt"
+        (self.root / "research/company_model_studies/config").mkdir(parents=True, exist_ok=True)
+        (self.root / "research/company_model_studies/config/calibration.yaml").write_text("\n".join(["package_builder_id: builder", "package_builder_version: v1", "default_sample_id: pilot_v0_2", "default_scoring_run_id: scoring", "default_max_package_tokens: 50000", "openai:", "  default_model: gpt-5.6-luna", "  default_reasoning_effort: low", "  pricing:", "    gpt-5.6-luna:", "      input_per_million: 0.2", "      cached_input_per_million: 0.02", "      output_per_million: 1.2"]), encoding="utf-8")
+        prompt_dir = self.root / "research" / "company_model_studies" / "prompts"; prompt_dir.mkdir(parents=True)
+        source_prompt = Path(__file__).parents[1] / "research" / "company_model_studies" / "prompts" / "company_ai_calibration_v1.txt"
         (prompt_dir / source_prompt.name).write_text(source_prompt.read_text(encoding="utf-8"), encoding="utf-8")
         self.db_path = init_database(self.root)
         with sqlite3.connect(self.db_path) as connection:

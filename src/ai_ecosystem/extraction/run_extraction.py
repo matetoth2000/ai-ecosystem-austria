@@ -53,6 +53,18 @@ class ExtractedDocument:
 
 
 @dataclass(frozen=True)
+class WrittenEvidence:
+    markdown_path: str | None
+    text_path: str
+    metadata_path: str
+    content_sha256: str
+    word_count: int
+    markdown: str
+    text: str
+    metadata: dict[str, object]
+
+
+@dataclass(frozen=True)
 class ExtractionResult:
     candidate: ExtractionCandidate
     status: str
@@ -114,7 +126,7 @@ def _metadata_to_dict(metadata: object | None) -> dict[str, object]:
     return result
 
 
-def extract_html_content(html: str) -> ExtractedDocument:
+def extract_html_content(html: str, *, extensive_metadata: bool = True) -> ExtractedDocument:
     """Extract main content with Trafilatura."""
     try:
         import trafilatura
@@ -137,7 +149,7 @@ def extract_html_content(html: str) -> ExtractedDocument:
     language = None
     metadata_dict: dict[str, object] = {}
     try:
-        metadata = trafilatura.extract_metadata(html)
+        metadata = trafilatura.extract_metadata(html, extensive=extensive_metadata)
     except Exception:
         metadata = None
     if metadata is not None:
@@ -203,14 +215,16 @@ def write_evidence_package(
     candidate: ExtractionCandidate,
     document: ExtractedDocument,
     extracted_at: str,
-) -> tuple[str, str, str, str, int]:
+    *,
+    keep_markdown: bool,
+) -> WrittenEvidence:
     markdown = document.markdown.strip() + "\n"
     plain_text = markdown_to_plain_text(markdown)
     text_for_hash = plain_text.strip()
     sha256 = content_hash(text_for_hash)
     words = word_count(text_for_hash)
 
-    markdown_path = evidence_markdown_path(extraction_config, candidate.scraped_page_id)
+    markdown_path = evidence_markdown_path(extraction_config, candidate.scraped_page_id) if keep_markdown else None
     text_path = evidence_text_path(extraction_config, candidate.scraped_page_id)
     metadata_path = evidence_metadata_path(extraction_config, candidate.scraped_page_id)
     metadata = {
@@ -221,7 +235,7 @@ def write_evidence_package(
         "extraction_version": extraction_config.extraction_version,
         "language": document.language,
         "extraction_timestamp": extracted_at,
-        "markdown_filename": markdown_path.name,
+        "markdown_filename": markdown_path.name if markdown_path is not None else None,
         "text_filename": text_path.name,
         "markdown_char_count": len(markdown),
         "text_char_count": len(text_for_hash),
@@ -230,15 +244,20 @@ def write_evidence_package(
         "trafilatura_metadata": document.metadata or {},
     }
 
-    atomic_write_text(markdown_path, markdown)
-    atomic_write_text(text_path, text_for_hash + "\n")
+    text = text_for_hash + "\n"
+    if markdown_path is not None:
+        atomic_write_text(markdown_path, markdown)
+    atomic_write_text(text_path, text)
     atomic_write_text(metadata_path, json.dumps(metadata, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
-    return (
-        relative_path(project_root, markdown_path),
-        relative_path(project_root, text_path),
-        relative_path(project_root, metadata_path),
-        sha256,
-        words,
+    return WrittenEvidence(
+        markdown_path=relative_path(project_root, markdown_path) if markdown_path is not None else None,
+        text_path=relative_path(project_root, text_path),
+        metadata_path=relative_path(project_root, metadata_path),
+        content_sha256=sha256,
+        word_count=words,
+        markdown=markdown,
+        text=text,
+        metadata=metadata,
     )
 
 
@@ -308,41 +327,50 @@ def select_extraction_candidates(
     ]
 
 
-def existing_successful_extraction(
+def get_existing_extraction(
     connection: sqlite3.Connection,
     scraped_page_id: int,
     extraction_version: str,
 ) -> sqlite3.Row | None:
+    # Older failed refreshes could clear the extraction's Markdown path while
+    # leaving the previous feature row and its path intact.
     return connection.execute(
         """
-        SELECT e.extracted_page_id
+        SELECT e.extraction_status, e.text_path, e.metadata_path, e.content_sha256,
+               COALESCE(e.markdown_path, pf.markdown_path) AS markdown_path,
+               pf.extracted_page_id AS feature_page_id
         FROM extracted_pages AS e
-        JOIN page_features AS pf
+        LEFT JOIN page_features AS pf
           ON pf.extracted_page_id = e.extracted_page_id
          AND pf.feature_version = e.extraction_version
         WHERE e.scraped_page_id = ?
           AND e.extraction_version = ?
-          AND e.extraction_status = 'success'
-          AND e.markdown_path IS NOT NULL
-          AND e.text_path IS NOT NULL
-          AND e.metadata_path IS NOT NULL
-          AND e.content_sha256 IS NOT NULL
         """,
         (scraped_page_id, extraction_version),
     ).fetchone()
 
 
+def has_complete_evidence(project_root: Path, existing: sqlite3.Row | None) -> bool:
+    if (
+        existing is None
+        or existing["extraction_status"] != "success"
+        or existing["feature_page_id"] is None
+        or not existing["content_sha256"]
+    ):
+        return False
+    required_paths = [existing["text_path"], existing["metadata_path"]]
+    if existing["markdown_path"] is not None:
+        required_paths.append(existing["markdown_path"])
+    return all(path and (project_root / path).is_file() for path in required_paths)
+
+
 def get_discovery_page_type(connection: sqlite3.Connection, scraped_page_id: int) -> str | None:
     row = connection.execute(
         """
-        SELECT
-            COALESCE(dp.page_type_guess, cp.page_type_guess, rvs.page_type_guess) AS page_type_guess
+        SELECT dp.page_type_guess
         FROM scraped_pages AS s
-        LEFT JOIN discovered_pages AS dp ON dp.discovered_page_id = s.discovered_page_id
-        LEFT JOIN candidate_pages AS cp ON cp.id = s.candidate_page_id
-        LEFT JOIN retention_validation_sample AS rvs ON rvs.scraped_page_id = s.scraped_page_id
+        JOIN discovered_pages AS dp ON dp.discovered_page_id = s.discovered_page_id
         WHERE s.scraped_page_id = ?
-        LIMIT 1
         """,
         (scraped_page_id,),
     ).fetchone()
@@ -384,14 +412,25 @@ def populate_page_features(
     project_root: Path,
     result: ExtractionResult,
     extraction_version: str,
+    *,
+    evidence: WrittenEvidence | None = None,
 ) -> None:
-    if result.extracted_page_id is None or not result.markdown_path or not result.text_path:
+    if result.extracted_page_id is None or not result.text_path:
         return
-    markdown_file = project_root / result.markdown_path
-    text_file = project_root / result.text_path
-    markdown = markdown_file.read_text(encoding="utf-8") if markdown_file.is_file() else ""
-    text = text_file.read_text(encoding="utf-8") if text_file.is_file() else ""
-    metadata = load_json_file(project_root, result.metadata_path)
+    if evidence is None:
+        if not result.markdown_path:
+            return
+        markdown_file = project_root / result.markdown_path
+        text_file = project_root / result.text_path
+        markdown = markdown_file.read_text(encoding="utf-8") if markdown_file.is_file() else ""
+        text = text_file.read_text(encoding="utf-8") if text_file.is_file() else ""
+        metadata = load_json_file(project_root, result.metadata_path)
+    else:
+        # Match the universal-newline read of the written Markdown. Plain text
+        # already has normalized newlines, and JSON preserves title and language.
+        markdown = evidence.markdown.replace("\n", os.linesep).replace("\r\n", "\n").replace("\r", "\n")
+        text = evidence.text
+        metadata = evidence.metadata
     headings, hierarchy = extract_heading_hierarchy(markdown)
     title = metadata.get("title") or result.candidate.title
     language = result.language or metadata.get("language")
@@ -618,7 +657,8 @@ def upsert_extraction_result(
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(scraped_page_id, extraction_version) DO UPDATE SET
             extraction_status = excluded.extraction_status,
-            markdown_path = excluded.markdown_path,
+            markdown_path = CASE WHEN excluded.extraction_status = 'success'
+                                 THEN excluded.markdown_path ELSE extracted_pages.markdown_path END,
             text_path = excluded.text_path,
             metadata_path = excluded.metadata_path,
             language = excluded.language,
@@ -664,11 +704,12 @@ def process_candidate(
     force_refresh: bool,
     extraction_run_id: str,
 ) -> ExtractionResult:
-    if not force_refresh and existing_successful_extraction(
+    existing = get_existing_extraction(
         connection,
         candidate.scraped_page_id,
         extraction_config.extraction_version,
-    ):
+    )
+    if not force_refresh and has_complete_evidence(project_root, existing):
         return ExtractionResult(
             candidate=candidate,
             status="success",
@@ -687,28 +728,32 @@ def process_candidate(
 
     started = time.perf_counter()
     extracted_at = utc_now_iso()
+    # Markdown-backed evidence keeps the original date search when reprocessed.
+    keep_markdown = existing is not None and existing["markdown_path"] is not None
     html_for_links: str | None = None
+    evidence: WrittenEvidence | None = None
     try:
         html = read_gzip_html(project_root, candidate.html_path)
         html_for_links = html
-        document = extract_html_content(html)
-        markdown_path, text_path, metadata_path, sha256, words = write_evidence_package(
+        document = extract_html_content(html, extensive_metadata=keep_markdown)
+        evidence = write_evidence_package(
             project_root,
             extraction_config,
             candidate,
             document,
             extracted_at,
+            keep_markdown=keep_markdown,
         )
         result = ExtractionResult(
             candidate=candidate,
             status="success",
             language=document.language,
             extracted_at=extracted_at,
-            markdown_path=markdown_path,
-            text_path=text_path,
-            metadata_path=metadata_path,
-            content_sha256=sha256,
-            word_count=words,
+            markdown_path=evidence.markdown_path,
+            text_path=evidence.text_path,
+            metadata_path=evidence.metadata_path,
+            content_sha256=evidence.content_sha256,
+            word_count=evidence.word_count,
             extraction_error=None,
             extraction_time_seconds=time.perf_counter() - started,
             extraction_run_id=extraction_run_id,
@@ -792,7 +837,9 @@ def process_candidate(
             extracted_page_id=extracted_page_id,
             extraction_run_id=result.extraction_run_id,
         )
-        populate_page_features(connection, project_root, result, extraction_config.extraction_version)
+        populate_page_features(
+            connection, project_root, result, extraction_config.extraction_version, evidence=evidence
+        )
         if html_for_links is not None:
             populate_page_links(connection, extracted_page_id, candidate, html_for_links)
     return result

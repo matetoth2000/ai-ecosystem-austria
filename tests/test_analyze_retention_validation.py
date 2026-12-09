@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ai_ecosystem.db.init_db import init_database
-from ai_ecosystem.validation.analyze_retention_validation import analyze_retention_validation
+from research.retention_validation.analyze_retention_validation import analyze_retention_validation
 
 
 def write_temp_config(project_root: Path) -> None:
@@ -228,7 +228,7 @@ class AnalyzeRetentionValidationTest(unittest.TestCase):
                 connection.commit()
                 before_count = connection.execute("SELECT COUNT(*) FROM retention_validation_results").fetchone()[0]
 
-            with patch("ai_ecosystem.validation.analyze_retention_validation.find_project_root", return_value=project_root):
+            with patch("research.retention_validation.analyze_retention_validation.find_project_root", return_value=project_root):
                 summary = analyze_retention_validation(run_id=run_id)
 
             self.assertEqual(len(summary["rows"]), 6)
@@ -270,7 +270,7 @@ class AnalyzeRetentionValidationTest(unittest.TestCase):
             project_root = Path(tmp_dir)
             write_temp_config(project_root)
             init_database(project_root)
-            with patch("ai_ecosystem.validation.analyze_retention_validation.find_project_root", return_value=project_root):
+            with patch("research.retention_validation.analyze_retention_validation.find_project_root", return_value=project_root):
                 with self.assertRaisesRegex(ValueError, "No retention validation run found"):
                     analyze_retention_validation(run_id="missing", update_project_status=False)
 

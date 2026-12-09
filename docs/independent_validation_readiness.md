@@ -1,5 +1,8 @@
 # Milestone 5.4a - Independent Validation Readiness and Acquisition Plan
 
+Historical command examples use the package layout at the time of the study. For current commands and reproduction sources, see the [research guide](../research/README.md) and [batch runbook](run_one_batch.md).
+
+
 Audit date: 2026-10-05. This is a planning checkpoint, not permission to start
 acquisition. Database inspection used read-only SQLite connections; filesystem
 measurements used file sizes and allocated blocks, without copying the corpus.
@@ -28,7 +31,7 @@ label definitions, allocation, model choice and cutoff calibration remain later 
 |---|---|---|
 | Membership | `sample_companies` stores exact legal-company membership; `sample_domains` is its reusable website projection. `discovery_utils.py:32-64` reads both. | A new broad, probability-recorded sample builder is needed; do not reuse the AI-enriched taxonomy as the validation sampling design. |
 | Discovery | `discovery/homepage_discovery.py:1519` accepts `--sample-id`. | Keep 20 workers, 15s request timeout, homepage discovery limit 200, sitemap limit 20 files/1,000 URLs and 5s sitemap timeout. The 200 limit is not a total-site cap: sitemap pages are additional. |
-| Acquisition | `acquisition/run_acquisition.py` accepts generic samples; `html_fetcher.py:197` selects their discovered URLs, deduplicated by domain/normalized URL. | Keep `fetch_scope: discovered`, 20 workers, timeout 15s, two retries, existing-success skipping. Selection spans discovery runs, not just the latest run. The retained-candidate limit of 20 does **not** cap this acquisition. |
+| Acquisition | `acquisition/run_acquisition.py` accepts generic samples; `html_fetcher.py` selects their discovered URLs, deduplicated by domain and normalized URL. | Use `--fetch-scope discovered`, 20 workers, a 15s timeout, two retries, and existing-success skipping. Selection spans discovery runs and reuses available HTML by URL. |
 | Extraction | `extraction/run_extraction.py:245` selects successful acquired HTML in `sample_domains`; CLI `--sample-id` is distinct from legacy page-validation `--sample`. | Keep v1/Trafilatura/features/links unchanged. It processes pages serially and commits per page. The skip check requires successful v1 extraction, paths/hash and matching page features; it does not verify file existence. Audit files before scoring. |
 | Deterministic features | `calibration/company_modeling_features.py:17` builds reusable structural, relational, availability, duplicate and original lexical features without labels. | `company_modeling_sources.py:13` loads companies from two completed calibration runs and reads historical packages. The dataset-building CLI therefore cannot prepare arbitrary new IDs as-is. |
 | Expanded lexical/text inputs | `company_tuning_features.py:59,127` constructs the challenger lexical block and document maps. | Expanded lexical construction also accesses labels for diagnostic output; separate that diagnostic dependency. Document loading expects dataset tables/splits, although its text-loading path does not read targets or supervision. New inference needs neither historical splits nor calibration packages. |

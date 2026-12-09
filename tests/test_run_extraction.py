@@ -9,14 +9,19 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import call, patch
 
+from ai_ecosystem.evidence.sources import load_sources
 from ai_ecosystem.db.init_db import init_database
+from ai_ecosystem.extraction.config import evidence_markdown_path, load_extraction_config
 from ai_ecosystem.extraction.run_extraction import (
     ExtractedDocument,
     ExtractionCandidate,
     build_parser,
     extract_links_from_html,
+    populate_page_features,
+    process_candidate,
     run_extraction,
     select_extraction_candidates,
 )
@@ -67,6 +72,16 @@ def insert_scraped_page(
     return int(cursor.lastrowid)
 
 
+def mark_markdown_backed(connection: sqlite3.Connection, root: Path, scrape_id: int) -> Path:
+    config = load_extraction_config(root)
+    path = evidence_markdown_path(config, scrape_id)
+    connection.execute(
+        "INSERT INTO extracted_pages (scraped_page_id, extraction_version, markdown_path) VALUES (?, ?, ?)",
+        (scrape_id, config.extraction_version, str(path.relative_to(root.resolve()))),
+    )
+    return path
+
+
 def insert_validation_sample_row(
     connection: sqlite3.Connection,
     *,
@@ -74,6 +89,7 @@ def insert_validation_sample_row(
     scraped_page_id: int,
     domain: str,
     url: str,
+    discovery_page_type: str | None = "about",
 ) -> None:
     cursor = connection.execute(
         """
@@ -87,9 +103,9 @@ def insert_validation_sample_row(
             retained_at_discovery,
             discovery_run_id
         )
-        VALUES (?, ?, ?, 'homepage', 'about', 80, 1, 'test_run')
+        VALUES (?, ?, ?, 'homepage', ?, 80, 1, 'test_run')
         """,
-        (domain, url, url),
+        (domain, url, url, discovery_page_type),
     )
     discovered_page_id = int(cursor.lastrowid)
     connection.execute(
@@ -123,6 +139,62 @@ def insert_validation_sample_row(
 
 
 class RunExtractionTest(unittest.TestCase):
+    def test_page_feature_type_comes_from_linked_discovery_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            project_root = Path(tmp_dir)
+            write_temp_config(project_root)
+            db_path = init_database(project_root)
+            domain = "example.at"
+            label_by_url = {
+                "https://example.at/about": "about",
+                "https://example.at/unknown": "unknown",
+                "https://example.at/unlabeled": None,
+                "https://example.at/candidate-only": None,
+            }
+            html_path = "data/raw/html/example.at/page.html.gz"
+            write_gzip_html(project_root, html_path, "<html><body>Example text.</body></html>")
+            with sqlite3.connect(db_path) as connection:
+                connection.execute("INSERT INTO domains (domain) VALUES (?)", (domain,))
+                for url, label in label_by_url.items():
+                    scrape_id = insert_scraped_page(connection, url=url, domain=domain, html_path=html_path)
+                    if url.endswith("/candidate-only"):
+                        candidate_id = connection.execute(
+                            """INSERT INTO candidate_pages (domain, url, normalized_url, page_type_guess)
+                               VALUES (?, ?, ?, 'service')""",
+                            (domain, url, url),
+                        ).lastrowid
+                        connection.execute(
+                            "UPDATE scraped_pages SET candidate_page_id = ? WHERE scraped_page_id = ?",
+                            (candidate_id, scrape_id),
+                        )
+                    else:
+                        insert_validation_sample_row(
+                            connection, sample_id="smoke_v1", scraped_page_id=scrape_id,
+                            domain=domain, url=url, discovery_page_type=label,
+                        )
+
+            with patch(
+                "ai_ecosystem.extraction.run_extraction.extract_html_content",
+                return_value=ExtractedDocument("Example text."),
+            ):
+                summary = run_extraction(project_root=project_root)
+
+            with sqlite3.connect(db_path) as connection:
+                features = dict(connection.execute(
+                    """SELECT s.url, p.page_type_guess FROM scraped_pages AS s
+                       JOIN extracted_pages AS e ON e.scraped_page_id = s.scraped_page_id
+                       JOIN page_features AS p ON p.extracted_page_id = e.extracted_page_id
+                       WHERE e.extraction_status = 'success'"""
+                ))
+                candidate_only_observations = connection.execute(
+                    "SELECT COUNT(*) FROM discovered_pages WHERE normalized_url = ?",
+                    ("https://example.at/candidate-only",),
+                ).fetchone()[0]
+            self.assertEqual(summary["successful"], 4)
+            self.assertEqual(summary["failed"], 0)
+            self.assertEqual(features, label_by_url)
+            self.assertEqual(candidate_only_observations, 0)
+
     def test_malformed_link_url_is_skipped_while_valid_links_are_retained(self) -> None:
         candidate = ExtractionCandidate(
             scraped_page_id=1,
@@ -343,18 +415,14 @@ class RunExtractionTest(unittest.TestCase):
             self.assertEqual(row[2], "success")
             self.assertEqual(row[3], "en")
             self.assertIsNotNone(row[4])
-            markdown_path = project_root / row[5]
+            self.assertIsNone(row[5])
             text_path = project_root / row[6]
             metadata_path = project_root / row[7]
-            self.assertTrue(markdown_path.is_file())
-            self.assertTrue(text_path.is_file())
-            self.assertTrue(metadata_path.is_file())
-            self.assertEqual(markdown_path.name, "page.md")
             self.assertEqual(text_path.name, "page.txt")
             self.assertEqual(metadata_path.name, "metadata.json")
-            self.assertEqual(markdown_path.parent, text_path.parent)
-            self.assertEqual(markdown_path.parent.parent.name, "000000")
-            self.assertEqual(markdown_path.read_text(encoding="utf-8"), "# Hello **world**\n\n- item one\n")
+            self.assertEqual(metadata_path.parent, text_path.parent)
+            self.assertEqual(text_path.parent.parent.name, "000000")
+            self.assertCountEqual(text_path.parent.iterdir(), [text_path, metadata_path])
             plain_text = text_path.read_text(encoding="utf-8").strip()
             self.assertEqual(plain_text, "Hello world\nitem one")
             expected_hash = hashlib.sha256(plain_text.encode("utf-8")).hexdigest()
@@ -367,7 +435,7 @@ class RunExtractionTest(unittest.TestCase):
             self.assertEqual(metadata["domain"], "example.at")
             self.assertEqual(metadata["extraction_version"], "v_test")
             self.assertEqual(metadata["language"], "en")
-            self.assertEqual(metadata["markdown_filename"], "page.md")
+            self.assertIsNone(metadata["markdown_filename"])
             self.assertEqual(metadata["text_filename"], "page.txt")
             self.assertEqual(metadata["content_sha256"], expected_hash)
             self.assertEqual(metadata["word_count"], 4)
@@ -379,7 +447,7 @@ class RunExtractionTest(unittest.TestCase):
             self.assertEqual(json.loads(feature[4]), [{"level": 1, "text": "Hello world"}])
             self.assertEqual(feature[5], 1)
             self.assertEqual(feature[6], "en")
-            self.assertEqual(feature[7], row[5])
+            self.assertIsNone(feature[7])
             self.assertEqual(feature[8], row[6])
             self.assertEqual(len(links), 2)
             self.assertEqual(links[0][1], "https://example.at/internal")
@@ -402,6 +470,56 @@ class RunExtractionTest(unittest.TestCase):
             self.assertEqual(run[5], 0)
             self.assertIsNotNone(run[6])
             extract_mock.assert_called_once()
+
+    def test_fresh_features_match_saved_evidence_without_rereading_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            write_temp_config(root)
+            db = init_database(root)
+            config = load_extraction_config(root)
+            html_path = "data/raw/html/example.at/page.html.gz"
+            write_gzip_html(root, html_path, "<html><body>Example</body></html>")
+            url = "https://example.at/page"
+            title = "Title with\rnewline"
+            document = ExtractedDocument(
+                markdown="  # First\r\n\r\nParagraph one.\r\r## Second\r\n\r\nParagraph two.  ",
+                metadata={"title": "Unused nested title", "language": "de"},
+            )
+            evidence_filenames = {"page.md", "page.txt", "metadata.json"}
+            saved_read_text = Path.read_text
+            reads = []
+
+            def track_read(path, *args, **kwargs):
+                if path.name in evidence_filenames:
+                    reads.append(path.name)
+                return saved_read_text(path, *args, **kwargs)
+
+            with sqlite3.connect(db) as connection:
+                connection.row_factory = sqlite3.Row
+                scrape_id = insert_scraped_page(connection, url=url, domain="example.at", html_path=html_path)
+                mark_markdown_backed(connection, root, scrape_id)
+                candidate = ExtractionCandidate(scrape_id, "example.at", url, html_path, title)
+                with (
+                    patch("ai_ecosystem.extraction.run_extraction.extract_html_content", return_value=document),
+                    patch.object(Path, "read_text", track_read),
+                ):
+                    result = process_candidate(root, connection, candidate, config, False, "fixture")
+                    self.assertEqual(result.status, "success")
+                    self.assertEqual(reads, [])
+                    in_memory = dict(connection.execute("SELECT * FROM page_features").fetchone())
+
+                    populate_page_features(connection, root, result, config.extraction_version)
+                    self.assertCountEqual(reads, evidence_filenames)
+                    from_disk = dict(connection.execute("SELECT * FROM page_features").fetchone())
+
+            self.assertEqual(in_memory, from_disk)
+            self.assertEqual(in_memory["title"], title)
+            self.assertIsNone(in_memory["language"])
+            self.assertEqual(json.loads(in_memory["headings"]), ["First", "Second"])
+            self.assertEqual(json.loads(in_memory["heading_hierarchy"]), [
+                {"level": 1, "text": "First"}, {"level": 2, "text": "Second"},
+            ])
+            self.assertEqual(in_memory["paragraph_count"], 3)
 
     def test_malformed_html_failure_is_recorded_and_run_continues(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -510,7 +628,7 @@ class RunExtractionTest(unittest.TestCase):
             self.assertIn("missing_html", errors[0])
             self.assertIn("unreadable_gzip", errors[1])
 
-    def test_skip_existing_and_force_refresh(self) -> None:
+    def test_rerun_and_force_refresh_preserve_evidence_formats(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_root = Path(tmp_dir)
             write_temp_config(project_root)
@@ -518,38 +636,130 @@ class RunExtractionTest(unittest.TestCase):
             html_path = "data/raw/html/example.at/page.html.gz"
             write_gzip_html(project_root, html_path, "<html><body>Hello</body></html>")
             with sqlite3.connect(db_path) as connection:
-                insert_scraped_page(
+                new_id = insert_scraped_page(
                     connection,
                     url="https://example.at/a",
                     domain="example.at",
                     html_path=html_path,
                 )
+                legacy_id = insert_scraped_page(
+                    connection,
+                    url="https://example.at/b",
+                    domain="example.at",
+                    html_path=html_path,
+                )
+                legacy_markdown = mark_markdown_backed(connection, project_root, legacy_id)
+                connection.execute(
+                    "INSERT INTO firms(bvd_id, firm_name, normalized_domain) VALUES ('C1', 'Example Co', 'example.at')"
+                )
                 connection.commit()
 
-            with patch(
-                "ai_ecosystem.extraction.run_extraction.extract_html_content",
-                return_value=ExtractedDocument("Hello", "en"),
-            ) as extract_mock:
+            html = "<html><body>Hello</body></html>"
+
+            def metadata_for_mode(_html: str, *, extensive: bool) -> SimpleNamespace:
+                return SimpleNamespace(language="en", date="2020-03-01" if extensive else None)
+
+            with (
+                patch("trafilatura.extract", return_value="# Hello\n\nFirst version") as extract_mock,
+                patch("trafilatura.extract_metadata", side_effect=metadata_for_mode) as metadata_mock,
+            ):
                 first = run_extraction(project_root=project_root)
-                second = run_extraction(project_root=project_root)
+                with patch("ai_ecosystem.extraction.run_extraction.atomic_write_text") as evidence_write:
+                    second = run_extraction(project_root=project_root)
+                evidence_write.assert_not_called()
+                extract_mock.return_value = "# Refreshed\n\n## Details\n\nNew text"
                 forced = run_extraction(project_root=project_root, force_refresh=True)
 
             with sqlite3.connect(db_path) as connection:
-                row_count = connection.execute("SELECT COUNT(*) FROM extracted_pages").fetchone()[0]
-                row = connection.execute(
-                    "SELECT markdown_path, text_path, metadata_path, content_sha256 FROM extracted_pages"
-                ).fetchone()
+                connection.row_factory = sqlite3.Row
+                rows = connection.execute(
+                    """SELECT e.scraped_page_id, e.markdown_path, e.text_path, e.metadata_path,
+                              e.content_sha256, pf.headings, pf.heading_hierarchy
+                       FROM extracted_pages e JOIN page_features pf USING (extracted_page_id)
+                       ORDER BY e.scraped_page_id"""
+                ).fetchall()
 
-            self.assertEqual(first["processed"], 1)
-            self.assertEqual(second["processed"], 0)
-            self.assertEqual(second["skipped"], 1)
-            self.assertEqual(forced["processed"], 1)
-            self.assertEqual(row_count, 1)
-            self.assertEqual(extract_mock.call_count, 2)
-            self.assertTrue((project_root / row[0]).is_file())
-            self.assertTrue((project_root / row[1]).is_file())
-            self.assertTrue((project_root / row[2]).is_file())
-            self.assertEqual(row[3], hashlib.sha256(b"Hello").hexdigest())
+            self.assertEqual(first["successful"], 2)
+            self.assertEqual((second["processed"], second["skipped"]), (0, 2))
+            self.assertEqual(forced["successful"], 2)
+            self.assertEqual(extract_mock.call_count, 4)
+            self.assertEqual(metadata_mock.call_args_list, [call(html, extensive=False), call(html, extensive=True)] * 2)
+            self.assertEqual([r["scraped_page_id"] for r in rows], [new_id, legacy_id])
+            self.assertIsNone(rows[0]["markdown_path"])
+            self.assertEqual(project_root.resolve() / rows[1]["markdown_path"], legacy_markdown)
+            self.assertEqual(legacy_markdown.read_bytes(), b"# Refreshed\n\n## Details\n\nNew text\n")
+            self.assertEqual(list((project_root.resolve() / "data/extracted").rglob("page.md")), [legacy_markdown])
+            for row, markdown_filename in zip(rows, (None, "page.md")):
+                text = (project_root / row["text_path"]).read_bytes()
+                self.assertEqual(text, b"Refreshed\nDetails\n\nNew text\n")
+                self.assertEqual(row["content_sha256"], hashlib.sha256(text.strip()).hexdigest())
+                self.assertEqual(json.loads(row["headings"]), ["Refreshed", "Details"])
+                self.assertEqual(json.loads(row["heading_hierarchy"]), [
+                    {"level": 1, "text": "Refreshed"}, {"level": 2, "text": "Details"},
+                ])
+                metadata = json.loads((project_root / row["metadata_path"]).read_bytes())
+                self.assertEqual(metadata["markdown_filename"], markdown_filename)
+                self.assertIsNone(metadata["title"])
+                self.assertEqual(metadata["language"], "en")
+                self.assertEqual(metadata["trafilatura_metadata"].get("date"), "2020-03-01" if markdown_filename else None)
+
+            sources = load_sources(db_path, project_root, {"extraction_version": "v_test"}, company_ids=["C1"])
+            self.assertEqual(sources["errors"], [])
+            for page, row in zip(sources["pages"], rows):
+                self.assertEqual(page["scraped_page_id"], row["scraped_page_id"])
+                self.assertEqual(page["title_source"], "metadata_or_acquisition")
+                self.assertEqual(page["title"], "")
+                self.assertEqual(json.loads(page["headings"]), ["Refreshed", "Details"])
+                self.assertIn(row["metadata_path"], sources["source_hashes"])
+
+    def test_retry_incomplete_evidence_in_both_formats(self) -> None:
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as tmp_dir:
+                root = Path(tmp_dir)
+                write_temp_config(root)
+                db = init_database(root)
+                html = "data/raw/html/example.at/page.html.gz"
+                write_gzip_html(root, html, "<html><body>Hello</body></html>")
+                with sqlite3.connect(db) as connection:
+                    scrape_id = insert_scraped_page(connection, url="https://example.at/", domain="example.at", html_path=html)
+                    if legacy:
+                        mark_markdown_backed(connection, root, scrape_id)
+
+                document = ExtractedDocument("# Hello\n\nParagraph", "en")
+                with patch("ai_ecosystem.extraction.run_extraction.extract_html_content", return_value=document) as extract:
+                    self.assertEqual(run_extraction(project_root=root)["successful"], 1)
+                    paths = sorted((root / "data/extracted/pages").glob("*/*/*"))
+                    self.assertEqual(len(paths), 3 if legacy else 2)
+                    for path in paths:
+                        with self.subTest(missing=path.name):
+                            original = path.read_bytes()
+                            path.unlink()
+                            self.assertEqual(run_extraction(project_root=root)["successful"], 1)
+                            if path.name == "metadata.json":
+                                self.assertEqual(json.loads(path.read_bytes())["markdown_filename"], "page.md" if legacy else None)
+                            else:
+                                self.assertEqual(path.read_bytes(), original)
+                    for sql in ("UPDATE extracted_pages SET content_sha256=NULL", "UPDATE page_features SET feature_version='stale'"):
+                        with sqlite3.connect(db) as connection:
+                            connection.execute(sql)
+                        self.assertEqual(run_extraction(project_root=root)["successful"], 1)
+
+                    extract.side_effect = ValueError("fixture extraction failure")
+                    self.assertEqual(run_extraction(project_root=root, force_refresh=True)["failed"], 1)
+                    with sqlite3.connect(db) as connection:
+                        failed_path = connection.execute("SELECT markdown_path FROM extracted_pages").fetchone()[0]
+                        self.assertEqual(failed_path is not None, legacy)
+                        if legacy:
+                            # Older versions cleared the extraction path on failure.
+                            connection.execute("UPDATE extracted_pages SET markdown_path=NULL")
+                    extract.side_effect = None
+                    self.assertEqual(run_extraction(project_root=root)["successful"], 1)
+                    self.assertEqual(run_extraction(project_root=root)["skipped"], 1)
+
+                with sqlite3.connect(db) as connection:
+                    path, status = connection.execute("SELECT markdown_path, extraction_status FROM extracted_pages").fetchone()
+                self.assertEqual(status, "success")
+                self.assertEqual(path is not None, legacy)
 
     def test_page_limit_domain_filter_and_deterministic_order(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

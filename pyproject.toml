@@ -39,3 +39,7 @@ analysis = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"ai_ecosystem.db" = ["schema.sql"]
+"ai_ecosystem.profiling" = ["prompts/*.txt", "prompts/*.schema.json"]

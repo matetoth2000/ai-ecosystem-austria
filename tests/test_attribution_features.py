@@ -4,7 +4,7 @@ import unittest
 
 import pandas as pd
 
-from ai_ecosystem.calibration.attribution_features import (
+from research.company_model_studies.attribution_features import (
     build_relational_features,
     distinctive_company_tokens,
     domain_tokens,

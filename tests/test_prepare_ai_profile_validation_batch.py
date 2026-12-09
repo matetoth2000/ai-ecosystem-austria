@@ -4,9 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ai_ecosystem.calibration.prepare_ai_profile_validation_batch import (
-    MAX_FILE_BYTES, MAX_REQUESTS, assign_splits, atomic_json, extend_splits,
-    host_family_overlap, pack_files,
+from research.profile_validation.prepare_ai_profile_validation_batch import (
+    assign_splits, extend_splits, host_family_overlap,
+)
+from ai_ecosystem.profiling.batch_files import (
+    MAX_FILE_BYTES, MAX_REQUESTS, atomic_json, pack_files,
 )
 
 

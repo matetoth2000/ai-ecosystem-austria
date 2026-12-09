@@ -3,7 +3,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from ai_ecosystem.calibration.analyze_validation_usage_costs import (
+from research.profile_validation.analyze_validation_usage_costs import (
     CANDIDATES, MODELS, OUTPUT, budget_options, curves, load_rows, scenarios,
     selection_usage, usage_cost,
 )

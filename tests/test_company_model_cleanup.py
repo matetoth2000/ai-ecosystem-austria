@@ -15,15 +15,15 @@ from threadpoolctl import threadpool_limits
 import yaml
 
 from test_company_model_tuning import fixture, ROOT
-from ai_ecosystem.calibration.company_cleanup_contract import configuration, validate_dataset
-from ai_ecosystem.calibration.company_cleanup_features import CleanGrounded, phrase_presence
-from ai_ecosystem.calibration.company_cleanup_reporting import freeze_decision
-from ai_ecosystem.calibration.company_modeling_common import canonical, digest, file_hash
-from ai_ecosystem.calibration.company_modeling_preprocessing import FoldPreprocessor
-from ai_ecosystem.calibration.company_tuning_metrics import selection_count, operational_curve
-from ai_ecosystem.calibration.company_tuning_contract import write_json
-from ai_ecosystem.calibration.run_company_model_cleanup import run
-from ai_ecosystem.calibration.run_company_model_tuning import run as run_parent
+from research.company_model_studies.company_cleanup_contract import configuration, validate_dataset
+from research.company_model_studies.company_cleanup_features import CleanGrounded, phrase_presence
+from research.company_model_studies.company_cleanup_reporting import freeze_decision
+from research.company_model_studies.company_modeling_common import canonical, digest, file_hash
+from research.company_model_studies.company_modeling_preprocessing import FoldPreprocessor
+from research.company_model_studies.company_tuning_metrics import selection_count, operational_curve
+from research.company_model_studies.company_tuning_contract import write_json
+from research.company_model_studies.run_company_model_cleanup import run
+from research.company_model_studies.run_company_model_tuning import run as run_parent
 
 
 def grounded_fixture():
@@ -165,7 +165,7 @@ class CleanupIntegrationTests(unittest.TestCase):
                 bundle = joblib.load(p)
                 self.assertEqual(bundle.provenance['training_label_counts'], {'KEEP': 18, 'EXCLUDE': 18})
                 self.assertNotIn('selected_fraction', bundle.provenance)
-            with patch('ai_ecosystem.calibration.run_company_model_cleanup.fit_candidate', side_effect=AssertionError('must not refit')):
+            with patch('research.company_model_studies.run_company_model_cleanup.fit_candidate', side_effect=AssertionError('must not refit')):
                 self.assertEqual(run(path, resume=True), result)
             with self.assertRaises(FileExistsError): run(path)
             run(path, verification_output=Path(t)/'verification')
@@ -185,14 +185,14 @@ class CleanupIntegrationTests(unittest.TestCase):
     def test_failure_checkpoint_and_resume_identity(self):
         with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()), threadpool_limits(limits=1):
             path, _, _, output = self.prepare(Path(t))
-            from ai_ecosystem.calibration.run_company_model_cleanup import fit_candidate as actual
+            from research.company_model_studies.run_company_model_cleanup import fit_candidate as actual
             calls = 0
             def fail(*args, **kwargs):
                 nonlocal calls
                 calls += 1
                 if calls == 2: raise RuntimeError('synthetic interruption')
                 return actual(*args, **kwargs)
-            with patch('ai_ecosystem.calibration.run_company_model_cleanup.fit_candidate', side_effect=fail):
+            with patch('research.company_model_studies.run_company_model_cleanup.fit_candidate', side_effect=fail):
                 with self.assertRaisesRegex(RuntimeError, 'synthetic interruption'): run(path)
             self.assertEqual(len(list((output/'fits').glob('*/complete.json'))), 1)
             run(path, resume=True)

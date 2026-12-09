@@ -5,8 +5,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from ai_ecosystem.calibration.run_page_model_experiments import ATTRIBUTION_VALUES
-from ai_ecosystem.calibration.run_page_model_improvements import (
+from research.page_annotation_and_retrieval.run_page_model_experiments import ATTRIBUTION_VALUES
+from research.page_annotation_and_retrieval.run_page_model_improvements import (
     ImprovementConfig,
     apply_probability_multipliers,
     attribution_metrics,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from ai_ecosystem.calibration.grounding import (
+from research.company_model_studies.grounding import (
     ground_lexical_signal,
     normalize_grounding_text,
 )

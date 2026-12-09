@@ -10,7 +10,7 @@ from io import StringIO
 from pathlib import Path
 
 from ai_ecosystem.db.init_db import init_database
-from ai_ecosystem.validation.build_validation_sample import build_validation_sample
+from research.retention_validation.build_validation_sample import build_validation_sample
 
 
 def write_temp_config(project_root: Path, smoke_target: int = 5, main_target: int = 300) -> None:

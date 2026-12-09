@@ -10,7 +10,7 @@ from io import StringIO
 from pathlib import Path
 
 from ai_ecosystem.db.init_db import init_database
-from ai_ecosystem.validation.build_validation_inputs import (
+from research.retention_validation.build_validation_inputs import (
     build_validation_inputs,
     extract_visible_text,
 )

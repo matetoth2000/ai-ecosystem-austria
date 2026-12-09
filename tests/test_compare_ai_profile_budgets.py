@@ -4,7 +4,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from ai_ecosystem.calibration.compare_ai_profile_budgets import batch_cost, compare_company, quote_coverage
+from research.profile_validation.compare_ai_profile_budgets import batch_cost, compare_company, quote_coverage
 
 
 class BudgetComparisonTests(unittest.TestCase):

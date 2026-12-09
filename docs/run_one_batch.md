@@ -51,7 +51,7 @@ research storage; Git alone does not include them:
 | Input | Required location/condition |
 |---|---|
 | Research database | `database.path` in [config/config.yaml](../config/config.yaml), normally `db/ai_ecosystem.sqlite`; initialized with imported firms, categorized domains and sample-registry tables. Preserve the existing database and transaction sidecars. |
-| Frozen models | `data/interim/calibration/company_model_experiments/company_ai_relevance_cleanup_v3/frozen/`, with both `reference_logistic_size/` and `cleaned_grounded_combined/`, their `model.joblib`, `complete.json` and files identified by each completion marker. Keep manifests and reload checks. |
+| Frozen model | Copy the complete private `data/interim/production_models/cleaned_grounded_combined/` directory, including `model.joblib`, `manifest.json`, `migration.json` and `complete.json`. To produce it once from the original trusted freeze, follow the [migration procedure](../research/README.md#production-bundle-migration). |
 | Frozen scoring context | `data/interim/calibration/company_modeling_datasets/company_ai_relevance_v1/`: `manifest.json`, `config_snapshot.json`, `companies.parquet`, `company_websites.parquet`, `pages.parquet`, `contents.parquet`. The dataset location is embedded in model provenance and its hashes/configuration are checked. |
 | Additional pool-creation inputs | The same development dataset also needs `websites.parquet`; the builder checks the frozen inventory of exactly 649 development companies. Extension needs its saved pool frame and all referenced revision artifacts. |
 | Existing corpus | Preserve `data/raw/html/` and `data/extracted/pages/` files referenced by the database. Later steps add to these directories. New-company scoring does not require historical calibration labels/packages or a new scorer-v1/page-ranker pass. |
@@ -63,6 +63,28 @@ preflight command that certifies all prerequisites. The reference constraints
 preserve saved numerical-library versions, but do not establish Linux or other
 Python-build compatibility; keep original versions and paths when reproducing
 results. See the [preservation map](../README.md#repository-map-and-preservation-boundaries).
+
+### Legacy discovery inventory migration
+
+Use this migration when restoring an older database with normalized URLs in
+`candidate_pages` and missing corresponding rows in `discovered_pages`. Run it
+before rediscovery or acquisition if those older URLs should enter the inventory.
+Pass the path of the existing SQLite database you intend to migrate. For example,
+use an offline copy to verify the imported inventory first.
+
+```bash
+python -m ai_ecosystem.db.init_db --backfill-legacy-discovery /path/to/legacy-copy.sqlite
+```
+
+The command reports how many discovery observations it inserted. A repeat on
+the same data reports zero. Existing observations, candidate rows and scrape
+links are preserved. Normal database initialization, discovery, and extraction
+create or update their schemas without this data migration.
+
+An older candidate with no recorded discovery run ID is imported under
+`historical_backfill`. For a scrape linked only to such a candidate, ordinary
+acquisition can reuse the saved HTML by URL, while forced refresh can create
+a separate scrape row.
 
 The constrained full installation and all 354 tests were verified in a separate
 temporary macOS arm64 / CPython 3.11.14 environment; both frozen bundles matched
@@ -123,13 +145,13 @@ rerun its registration**. For a separately authorized future trial, choose a new
 ID and first preview selection without writing files or database rows:
 
 ```bash
-python -m ai_ecosystem.calibration.build_acquisition_pool trial --sample-id fresh_acquisition_trial_NEXT_v1 --seed 20261119 --target-size 100 --dry-run
+python -m ai_ecosystem.registration.build_acquisition_pool trial --sample-id fresh_acquisition_trial_NEXT_v1 --seed 20261119 --target-size 100 --dry-run
 ```
 
 Then register that exact selection against the current database:
 
 ```bash
-python -m ai_ecosystem.calibration.build_acquisition_pool trial --sample-id fresh_acquisition_trial_NEXT_v1 --seed 20261119 --target-size 100
+python -m ai_ecosystem.registration.build_acquisition_pool trial --sample-id fresh_acquisition_trial_NEXT_v1 --seed 20261119 --target-size 100
 ```
 
 This selects exactly 100 distinct normalized eligible domains by seeded SHA-256
@@ -170,7 +192,7 @@ This is the historical example for a time when neither this pool ID nor its
 artifact directory exists; do not rerun it to process an existing batch.
 
 ```bash
-python -m ai_ecosystem.calibration.build_acquisition_pool create --pool-id independent_validation_v1 --target-size 1500 --seed 20261006
+python -m ai_ecosystem.registration.build_acquisition_pool create --pool-id independent_validation_v1 --target-size 1500 --seed 20261006
 ```
 
 Its purpose is to freeze the eligible frame, select companies and register the
@@ -198,7 +220,7 @@ If the saved pool currently has 1,500 companies and an extension has separately
 been chosen, this requests an absolute total of 1,600, not 1,600 additional firms:
 
 ```bash
-python -m ai_ecosystem.calibration.build_acquisition_pool extend --pool-id independent_validation_v1 --target-size 1600
+python -m ai_ecosystem.registration.build_acquisition_pool extend --pool-id independent_validation_v1 --target-size 1600
 ```
 
 Its purpose is to append companies and new batches using the original frame,
@@ -238,12 +260,23 @@ summary write also prints `Summary JSON:` pointing to
 and is logged; the terminal summary still appears. Review failures before moving
 on: a completed invocation is not proof that every company has discoverable URLs.
 
+The summary reports eligible homepage and sitemap observations and distinct
+`(domain, normalized URL)` keys separately. A URL found through both sources
+counts as two observations and one key. These counts describe what the run
+found, including URLs whose existing discovery records are protected. Filter
+counts still describe URL eligibility, and the homepage and sitemap input limits
+still apply. Remove `--enable-retention-audit` from older commands and
+`discovery.retention_audit_enabled` and
+`discovery.max_retained_candidate_urls_per_domain` from older configs. Historical
+URL audits and shortlist reports remain available for review.
+
 **Retry/overwrite:** rerun the same command to refresh all batch domains; there
 is no checkpoint-resume or success-skipping switch. Homepage fetching tries HTTPS
-then HTTP with its built-in retry loop. Refresh deletes only eligible unreferenced
-discovery/candidate rows and preserves acquired/validation-referenced rows and
-their provenance. It can change the unprotected URL inventory. Shared websites
-can affect another batch's inventory too. Acquisition selects inventory across
+then HTTP with its built-in retry loop. Refresh replaces unreferenced homepage,
+sitemap, and legacy robots.txt observations for the batch domains. It preserves
+acquired and validation-referenced records and their provenance, as well as
+historical candidate rows. Shared websites can affect another batch's inventory
+too. Acquisition selects inventory across
 runs, not just the discovery run most recently printed.
 
 ## 5. HTML acquisition
@@ -259,8 +292,10 @@ attempted, fetched, failed, skipped and deferred counts, and `Log path:`. HTML i
 stored at `data/raw/html/<domain>/<url_hash>.html.gz`; `scraped_pages` and
 `acquisition_runs` are updated. Read failed/deferred details in
 `logs/acquisition_<run_id>.log`. Fetched counts can include non-HTML responses;
-only successful HTML is eligible for extraction. `--fetch-scope discovered` is
-not capped by the retained-candidate limit of 20.
+only successful HTML is eligible for extraction. Both acquisition
+commands reject `--fetch-scope retained` and older configs with
+`acquisition.fetch_scope: retained` before fetching. Remove the obsolete config
+setting if you intend to run discovery-based acquisition with the command above.
 
 **Retry/overwrite:** with current configuration, rerunning skips recorded
 successful HTML, retries failed/unattempted URLs, and creates a new run ID.
@@ -271,7 +306,9 @@ domain deferral; in-flight requests finish, and later invocations start a fresh
 guard. Deferred URLs remain discovered and receive no acquisition row for that
 deferral. There is no `--resume` flag. `--force-refresh` bypasses success skipping
 and can replace stored HTML/metadata; it is not needed for ordinary retries.
-Success skipping checks database status/path metadata, not actual file existence.
+Reuse requires a successful scrape whose stored HTML file exists. A later
+discovery can reuse the same domain and normalized requested URL under different
+IDs. If all matching files are missing, the URL is eligible for fetching.
 An interrupted/exception summary is not a normal completed run; completed page
 writes remain available for the next invocation.
 
@@ -281,25 +318,33 @@ writes remain available for the next invocation.
 python -m ai_ecosystem.extraction.run_extraction --sample-id fresh_acquisition_trial_20261119_v1
 ```
 
-This applies Trafilatura to successful acquired HTML and persists canonical text,
-Markdown, metadata, page features and links for the batch's domains.
+This applies Trafilatura to successful acquired HTML and derives text and headings
+from Markdown in memory for the batch's domains.
 
 **Expected output/completion:** progress ends in `Extraction summary` with run ID,
 version, selected/processed/skipped/successful/failed counts and runtime. Evidence
-is stored at `data/extracted/pages/<shard>/<scraped_page_id>/` as `page.md`,
-`page.txt` and `metadata.json`. SQLite records `extracted_pages`, `page_features`,
-`page_links` and `extraction_runs`. A batch with failed/deferred acquisition has
-fewer inputs; successful extraction does not repair that earlier coverage gap.
+is stored at `data/extracted/pages/<shard>/<scraped_page_id>/`. New pages write
+`page.txt` and `metadata.json` with a null Markdown path and filename. Existing
+Markdown-backed pages keep the three-file format, including `page.md`. The
+[historical lexical page scorer](#historical-lexical-page-scoring) and page
+annotation runner require Markdown-backed inputs.
+Frozen company scoring and company profile preparation use the two-file format as
+well as the legacy format. SQLite records `extracted_pages`, `page_features`,
+`page_links` and `extraction_runs`. Failed or deferred acquisition leaves fewer
+inputs for extraction.
 
 **Retry/overwrite:** results commit per page. Rerun this command after interruption
-or failures; compatible successful extraction records with paths/hash and matching
-features are skipped, while failed/incomplete records are retried. There is no
-`--resume` flag or within-page extraction retry loop. The skip check does not
-verify evidence files exist on disk. `--force-refresh` reprocesses successes;
-processed pages replace deterministic evidence files and upsert metadata/features/
-links. The configured `overwrite_existing: false` is not a separate file-level
-protection in this writer. Keep the current extraction version/settings for frozen
-scoring. Use `--sample-id` here, not the legacy page-validation `--sample`.
+or failures. A successful page with a content hash, matching features and all its
+required files on disk is skipped without rewriting evidence. Failed or incomplete
+pages retry, including pages missing `page.txt`, `metadata.json` or a recorded
+`page.md`. `--force-refresh` also reprocesses complete pages. For Markdown-backed
+pages, it rewrites all three files from the same extraction. Two-file pages stay
+two-file. Processed pages upsert metadata, features and links. The command has
+no `--resume` flag or within-page retry loop. The `overwrite_existing` config
+value does not block writes for pages selected for reprocessing. The skip check
+verifies file presence and a recorded hash. It does not rehash files. Use
+`--sample-id` for the company batch. `--sample` selects a legacy page-validation
+sample. Keep the current extraction version and settings for frozen scoring.
 
 Record the batch ID alongside the printed extraction run ID: the database's
 legacy `extraction_runs.sample_id` receives `--sample`, not this generic
@@ -308,17 +353,18 @@ legacy `extraction_runs.sample_id` receives `--sample`, not this generic
 ## 7. Frozen company scoring
 
 ```bash
-python -m ai_ecosystem.calibration.score_company_sample --sample-id fresh_acquisition_trial_20261119_v1 --output data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_v1.csv
+python -m ai_ecosystem.company_scoring.score_company_sample --sample-id fresh_acquisition_trial_20261119_v1 --output data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_selected_v1.csv
 ```
 
-This prepares the registered companies' current evidence and computes both frozen
-model scores without training or applying an exclusion cutoff.
+This computes the frozen `cleaned_grounded_combined` score from the registered
+companies' current evidence without training or applying an exclusion cutoff.
+The production command always uses the selected model. The [research reproduction notes](../research/README.md#historical-source-identities) cover the original dual-model comparison.
 
 **Expected output/completion:** elapsed-time messages report sample resolution,
-model/context loading, source loading, feature preparation and each model. Normal
+model/context loading, source loading, feature preparation and scoring. Normal
 completion prints `CSV written:` followed by `Wrote <N> companies ...; states:`.
 The CSV contains `bvd_id`, `state`, `reason`, `predictive_content_available`,
-`reference_logistic_size` and `cleaned_grounded_combined`. For a full registered
+and `cleaned_grounded_combined`. For a full registered
 100-company batch, expect 100 rows, with NO_EVIDENCE companies retained but their
 scores blank. Scores are decision values, not probabilities or KEEP/EXCLUDE
 labels. A missing required text file or invalid model/context hash causes an
@@ -328,9 +374,10 @@ error rather than silent scoring. Source SQLite is read-only for this stage.
 Rerunning recomputes the batch. Any existing output is refused, including a
 possibly partial CSV left by interruption during writing; file existence alone
 does not establish completion. Preserve/review an existing result and choose a
-new filename such as `fresh_acquisition_trial_20261119_v1_v2.csv` for a repeat.
+new filename such as `fresh_acquisition_trial_20261119_v1_selected_v2.csv` for a repeat.
 The program supports `--database` and `--frozen-directory` overrides, but relocating
 models does not independently relocate the dataset embedded in their provenance.
+The scorer verifies the context manifest against the migration record and checks the four input tables before building features.
 
 ## 8. Cutoff selection and evidence preparation (offline)
 
@@ -344,7 +391,7 @@ the rounded `-0.102`, reclassify unscored companies as negative, or interpret th
 scenario name as a guaranteed $200 bill.
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 prepare --sample-id fresh_acquisition_trial_20261119_v1 --scores data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_v1.csv --spend-allowance-usd 2.00 --queue-allowance-tokens 1000000000
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 prepare --sample-id fresh_acquisition_trial_20261119_v1 --scores data/interim/calibration/company_scores/fresh_acquisition_trial_20261119_v1_selected_v1.csv --spend-allowance-usd 2.00 --queue-allowance-tokens 1000000000
 ```
 
 This verifies registered membership and score consistency, selects companies,
@@ -387,7 +434,10 @@ provider changes, retries and other account spending can change actual charges.
 The local spending check uses the sensitivity estimate; it is not a provider
 billing cap or a population spending guarantee.
 
-**Retry/overwrite:** an existing run directory is refused unless the same `prepare`
+**Retry/overwrite:** the score CSV's full bytes are part of preparation identity.
+Keep the original CSV for resuming a preparation. Switching from dual-model to
+selected-only scores requires a new preparation directory. An existing run
+directory is refused unless the same `prepare`
 command is repeated with `--resume`. This verifies the same sample, scores, policy,
 allowances, configuration and source evidence, reuses matching request checkpoints
 and completes compatible interrupted preparation. Source/identity changes or
@@ -399,7 +449,7 @@ remote work; use its existing state and per-file commands below.
 ## 9. Review the prepared run (offline dry-run)
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 dry-run
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 dry-run
 ```
 
 This validates frozen file/request identities and prints the submission summary
@@ -422,7 +472,7 @@ runs. A dry-run is not approval or a guarantee of provider capacity/billing.
 ## 10. Submit the prepared OpenAI Batch jobs (external, paid)
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 submit --confirm-paid
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 submit --confirm-paid
 ```
 
 This first prints the preflight summary, then checks remote jobs, uploads the
@@ -442,14 +492,14 @@ For a multi-file run interrupted after some files were submitted, check status,
 then submit only the still-unsubmitted file (use its actual filename):
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 submit --file batch_0002.jsonl --confirm-paid
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 submit --file batch_0002.jsonl --confirm-paid
 ```
 
 A timeout during Batch creation can have an ambiguous outcome. Do not resubmit or
 edit submission JSON manually; use reconciliation after checking the provider:
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1 reconcile --file batch_0001.jsonl
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1 reconcile --file batch_0001.jsonl
 ```
 
 This contacts OpenAI and binds a matching remote job. Only after independently
@@ -463,17 +513,19 @@ From a fresh terminal, change to your checkout and activate the environment
 you used for preparation. This example uses the Mac trial's checkout and
 `.venv`. If you installed the environment from step 1, activate
 `venv/repro/bin/activate` instead. Set `RUN_DIR` to your prepared run directory
-if it differs from the example. Status and ingestion use `OPENAI_API_KEY`
+if it differs from the example. The completed dual-model Mac trial is stored
+under `data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1/`.
+Status and ingestion use `OPENAI_API_KEY`
 from the environment or the checkout's ignored `.env`.
 
 ```bash
 cd "$HOME/TU_Data_Science_MSc/ai-ecosystem-austria"
 source .venv/bin/activate
 export TIKTOKEN_CACHE_DIR="$PWD/.cache/tiktoken"
-export RUN_DIR="$PWD/data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_v1"
+export RUN_DIR="$PWD/data/interim/calibration/company_profiles/fresh_acquisition_trial_20261119_v1_200scenario_selected_v1"
 
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir "$RUN_DIR" status
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir "$RUN_DIR" ingest
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir "$RUN_DIR" status
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir "$RUN_DIR" ingest
 ```
 
 Status inspects the saved remote jobs; ingestion downloads terminal outputs/errors,
@@ -499,7 +551,7 @@ separate deliberate paid run; inspect failures and existing job state first.
 Use the terminal setup from step 11 if starting in a fresh session.
 
 ```bash
-python -m ai_ecosystem.calibration.run_company_profile_batch --run-dir "$RUN_DIR" report
+python -m ai_ecosystem.profiling.run_company_profile_batch --run-dir "$RUN_DIR" report
 ```
 
 This joins frozen selection/evidence metadata with saved results and recorded
@@ -528,3 +580,20 @@ sample-based entry point above for this trial; do not resubmit the old validatio
 jobs. No trial is started merely by adding this guide. Population acquisition
 scale, current account capacity, spend settings and the scientific interpretation
 of the outputs still require deliberate review.
+
+## Historical lexical page scoring
+
+Run these research commands from the repository root with the project
+environment active. The modules live in `research/lexical_page_scoring/`,
+outside the installed production package. The scorer uses legacy
+Markdown-backed evidence and writes page-level scores to the configured
+database. Replace the sample and run IDs below with your research IDs.
+
+```bash
+python -m research.lexical_page_scoring.run_scoring --sample-id YOUR_DOMAIN_SAMPLE_ID
+python -m research.lexical_page_scoring.evaluate_scoring --scoring-run-id YOUR_SCORING_RUN_ID
+python -m research.lexical_page_scoring.run_llm_evaluation --evaluation-dir data/interim/scoring_evaluation/YOUR_SCORING_RUN_ID
+```
+
+The second command builds a local review package. The third sends its pages
+to the OpenAI API and can incur charges.
